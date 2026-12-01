@@ -113,6 +113,8 @@ type SearchOpts struct {
 	MaxPerFil int    // Maximum number of matches per file (defaults to 50)
 	// classifyDefs marks hits whose line looks like a declaration of Query.
 	classifyDefs bool
+	pxiSkip      func(string) bool // fork: fork_search.go, include/exclude lists
+	pxiExtra     []FileEntry       // fork: fork_search.go, gitignored files to search too
 }
 
 const searchFileCap = 8 << 20 // do not grep blobs (cap at 8MB)
@@ -472,6 +474,7 @@ func SearchContext(ctx context.Context, ix *Index, o SearchOpts) ([]FileMatches,
 	if f, ok := unindexedTarget(root, files, o.Glob); ok {
 		files = []FileEntry{f}
 	}
+	files = pxiSearchFiles(files, o) // fork: fork_search.go
 	var (
 		mu      sync.Mutex
 		results []FileMatches
@@ -494,6 +497,9 @@ func SearchContext(ctx context.Context, ix *Index, o SearchOpts) ([]FileMatches,
 					continue
 				}
 				if s.glob != nil && !s.glob.Hit(f.Path, false) {
+					continue
+				}
+				if s.opts.pxiSkip != nil && s.opts.pxiSkip(f.Path) { // fork: fork_search.go
 					continue
 				}
 				if int(atomic.LoadInt32(&hit)) >= o.MaxFiles {

@@ -1242,6 +1242,7 @@ func (s *Server) handleFind(w http.ResponseWriter, r *http.Request) {
 	ready := s.ix.Ready()
 	res := fuzzy.Find(s.ix.Files(), q, limit)
 	res = pxiFindIgnored(s.ix, q, res, limit) // fork: fork_findignored.go, files in gitignored folders
+	res = pxiFindExclude(s.ix.Root(), res)     // fork: fork_search.go, saved search excludes
 	if res == nil {
 		res = []fuzzy.Result{}
 	}
@@ -2552,6 +2553,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		Word:  q.Get("word") == "1",
 		Glob:  q.Get("glob"),
 	}
+	pxiSearchScope(s.ix, q, &opts) // fork: fork_search.go
 	res, truncated, err := SearchContext(r.Context(), s.ix, opts)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || r.Context().Err() != nil {

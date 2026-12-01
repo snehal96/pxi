@@ -537,3 +537,40 @@ body.pxi-view-remote #side > :not(#rmt-view) { display: none !important; }
 .rmt-menu { position: fixed; z-index: 1000; padding: 4px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 .rmt-menu button { display: block; width: 100%; text-align: left; padding: 5px 12px; border: 0; border-radius: 4px; background: none; color: var(--fg); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .rmt-menu button:hover { background: var(--accent); color: #fff; }
+
+/* Search view (pxi-search.js): px0's search controls in the left sidebar, VS Code's layout. */
+body:not(.pxi-view-search) #srch-view { display: none; }
+body.pxi-view-search #side > :not(#srch-view) { display: none !important; }
+#srch-view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+#srch-view .srch-head { gap: 4px; justify-content: flex-start; text-transform: uppercase; }
+#srch-view .srch-head .mini { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; }
+#srch-view .srch-head .mini:first-of-type { margin-left: auto; }
+#srch-view input { background: var(--pxi-input-bg, var(--bg)); border: 1px solid var(--pxi-input-border, var(--line)); border-radius: var(--r); padding: 4px 7px; font-size: 12.5px; width: 100%; min-width: 0; color: var(--fg); outline: none; }
+#srch-view input:focus { border-color: var(--accent); }
+.srch-form { display: flex; gap: 2px; padding: 6px 10px 0 4px; }
+.srch-rtoggle { flex: none; width: 16px; border: 0; background: none; color: var(--dim); border-radius: var(--r); cursor: pointer; font-size: 14px; line-height: 1; transition: transform .1s; }
+.srch-rtoggle:hover { background: var(--bg3); color: var(--fg); }
+.srch-replacing .srch-rtoggle { transform: rotate(90deg); }
+.srch-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.srch-row { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.srch-qrow .opts { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); gap: 1px; }
+.srch-qrow .opt { padding: 3px 4px; }
+#srch-view #q { padding-right: 84px; }
+#srch-view:not(.srch-replacing) .srch-rrow { display: none; }
+.srch-rrow .mini, .srch-hover .mini { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none; }
+.srch-more { display: flex; justify-content: flex-end; padding: 0 10px; }
+.srch-more .mini { width: 22px; height: 16px; padding: 0; display: grid; place-items: center; }
+#srch-view:not(.srch-detailed) .srch-details { display: none; }
+.srch-details { display: flex; flex-direction: column; gap: 3px; padding: 0 10px 6px 24px; }
+.srch-label { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.srch-ign { flex: none; display: grid; place-items: center; }
+.srch-saved { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.srch-saved:empty { display: none; }
+.srch-saved .srch-label { width: 100%; }
+.srch-chip { display: inline-flex; align-items: center; gap: 2px; font: 11px var(--mono); color: var(--fg); background: var(--bg3); border-radius: var(--r); padding: 1px 2px 1px 6px; max-width: 100%; overflow: hidden; }
+.srch-chip button { border: 0; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; font-size: 13px; line-height: 1; }
+.srch-chip button:hover { color: var(--fg); }
+#srch-view .srch-results { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); }
+.srch-hover { position: absolute; right: 6px; display: flex; align-items: center; gap: 1px; padding: 0 2px; background: var(--bg3); border-radius: var(--r); z-index: 2; }
+#srch-view:not(.srch-replacing) .srch-hover-rep { display: none; }
+#srch-view .srch-head .mini + .mini { margin-left: 0; }

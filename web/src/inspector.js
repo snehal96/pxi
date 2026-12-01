@@ -8,6 +8,8 @@ import { pushHistory } from './history.js';
 import { loadOutline, drawOutline } from './outline.js';
 import { displayPath, cancelSearch } from './search.js';
 import { groupHits, flashFind, canAskServer, lspCall, positionNow } from './lsp.js';
+// fork: pxi search lives in the left sidebar
+import { srchShowFromPx0 } from './pxi-search.js';
 
 export function firstInspectorTab() {
   const first = Array.from($$('.inspector-tab')).find(b => !b.hidden);
@@ -15,6 +17,7 @@ export function firstInspectorTab() {
 }
 
 export function showRightInspector(tab) {
+  if (tab === 'search' && srchShowFromPx0()) return; // fork: pxi-search.js
   document.body.classList.add('threads-hidden');
   $('#btn-top-threads')?.classList.remove('active');
   document.body.classList.remove('right-hidden');

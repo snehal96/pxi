@@ -31,8 +31,10 @@ func (s *Server) registerPxiGitRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/pxi/fetch"), s.handlePxiFetch)
 	s.mux.HandleFunc(s.routePath("/api/pxi/worktree/new"), s.handlePxiWorktreeNew)
 	s.mux.HandleFunc(s.routePath("/api/pxi/worktree/remove"), s.handlePxiWorktreeRemove)
-	s.mux.HandleFunc(s.routePath("/api/pxi/checkpoint"), s.handlePxiCheckpoint) // fork_checkpoint.go
-	s.mux.HandleFunc(s.routePath("/api/pxi/gitignore"), s.handlePxiGitignore) // fork_gitignore.go
+	s.mux.HandleFunc(s.routePath("/api/pxi/checkpoint"), s.handlePxiCheckpoint)        // fork_checkpoint.go
+	s.mux.HandleFunc(s.routePath("/api/pxi/gitignore"), s.handlePxiGitignore)          // fork_gitignore.go
+	s.mux.HandleFunc(s.routePath("/api/pxi/search/exclude"), s.handlePxiSearchExclude) // fork_search.go
+	s.mux.HandleFunc(s.routePath("/api/pxi/search/replace"), s.handlePxiReplace)       // fork_replace.go
 }
 
 // pxiGit runs git in the workspace with no terminal prompts, so a fetch that

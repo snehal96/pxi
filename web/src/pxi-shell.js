@@ -21,6 +21,7 @@ import { initPxiPalette } from './pxi-palette.js';
 import { initPxiTheme } from './pxi-theme.js';
 import { initPxiCheckpoint } from './pxi-checkpoint.js';
 import { setRemoteVisible } from './pxi-remote.js';
+import { setSearchVisible, initSearchView } from './pxi-search.js';
 import { setTipsPermanentlyHidden } from './tips.js';
 import { initClaude, openClaude } from './pxi-claude.js';
 
@@ -46,6 +47,7 @@ const ICONS = {
 const mod = MOD === 'metaKey' ? '⌘' : 'Ctrl+';
 const ITEMS = [
   { id: 'explorer', title: 'Explorer', view: true },
+  { id: 'search', title: `Search (${mod}⇧F)`, view: true },
   { id: 'scm', title: 'Source Control', view: true },
   { id: 'worktrees', title: 'Worktrees', view: true },
   { id: 'remote', title: 'Remote (SSH): browse files on another machine', view: true },
@@ -59,7 +61,6 @@ const RIGHT_ITEMS = [
   { id: 'refs', title: 'References (⇧F12)' },
   { id: 'symbols', title: 'Symbols in this file' },
   { id: 'calls', title: 'Calls: callers and callees (⌥⇧H)' },
-  { id: 'search', title: `Search across files (${mod}⇧F)` },
 ];
 const RIGHT_BOTTOM = [{ id: 'tips', title: 'Tips' }];
 const RIGHT_KEY = 'pxi.rightPane';
@@ -107,9 +108,10 @@ async function showView(view, { toggle = false } = {}) {
   }
   abCurrent = view;
   try { localStorage.setItem(VIEW_KEY, view); } catch {}
-  for (const v of ['explorer', 'scm', 'worktrees', 'remote']) document.body.classList.toggle('pxi-view-' + v, view === v);
+  for (const v of ['explorer', 'search', 'scm', 'worktrees', 'remote']) document.body.classList.toggle('pxi-view-' + v, view === v);
   setWorktreesVisible(view === 'worktrees');
   setRemoteVisible(view === 'remote');
+  setSearchVisible(view === 'search');
   setScmVisible(view === 'scm');
   if (sideHidden()) setSideHidden(false);
   if (view === 'explorer') await setSidebarMode('files');
@@ -254,6 +256,7 @@ export function initShell() {
   abBar.addEventListener('click', onBarClick);
 
   initScm();
+  initSearchView(() => showView('search'));
   initRightBar();
   const modeBtn = $('#btn-mode-review');
   if (modeBtn) new MutationObserver(markActive).observe(modeBtn, { attributes: true, attributeFilter: ['class'] });
@@ -333,5 +336,5 @@ export function initShell() {
 
   let saved = 'explorer';
   try { saved = localStorage.getItem(VIEW_KEY) || 'explorer'; } catch {}
-  showView(['explorer', 'scm', 'worktrees', 'remote'].includes(saved) ? saved : 'explorer');
+  showView(['explorer', 'search', 'scm', 'worktrees', 'remote'].includes(saved) ? saved : 'explorer');
 }

@@ -2,6 +2,8 @@
 import { $, $$, esc, api, debounce } from './state.js';
 import { openFile } from './tabs.js';
 import { flashFind } from './lsp.js';
+// fork: pxi search view (exclude, ignore toggle)
+import { srchParams } from './pxi-search.js';
 
 export const resultsEl = $('#results');
 export let lastResults = null;
@@ -35,6 +37,7 @@ export const runSearch = debounce(async () => {
     word: $('#o-word')?.classList.contains('on') ? 1 : '',
     re: $('#o-re')?.classList.contains('on') ? 1 : '',
   };
+  Object.assign(params, srchParams()); // fork: pxi-search.js
   try {
     const j = await api('/api/search', params, { signal: controller.signal });
     if (searchAbort === controller) {
