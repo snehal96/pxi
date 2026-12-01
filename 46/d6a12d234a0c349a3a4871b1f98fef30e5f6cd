@@ -1,0 +1,41 @@
+fork_git.go
+  s_6517bad157e04e::t_46fa311dc3b0d6 34-37
+fork_replace.go
+  s_6517bad157e04e::t_b96983276624c2 1-174
+fork_replace_test.go
+  s_6517bad157e04e::t_2406589eb06c09 1-60
+fork_search.go
+  s_6517bad157e04e::t_0e2160ca38fd76 1-250
+fork_search_test.go
+  s_6517bad157e04e::t_9744acf67ae01e 1-87
+search.go
+  s_6517bad157e04e::t_4f24750de0bad6 116-117,477,502-504
+server.go
+  s_6517bad157e04e::t_f4765a637aefbe 1245,2556
+web/pxi/shell.css
+  s_6517bad157e04e::t_49aad51c38e6e9 540-576
+web/src/inspector.js
+  s_6517bad157e04e::t_09518dfda424c7 11-12,20
+web/src/pxi-search.js
+  s_6517bad157e04e::t_79c5c806e8bb60 1-309
+web/src/pxi-shell.js
+  s_6517bad157e04e::t_1528f24d3281b6 24,50,111,114,259,339
+web/src/search.js
+  s_6517bad157e04e::t_94f5a24985f195 5-6,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46d6a12d234a0c349a3a4871b1f98fef30e5f6cd",
+  "prompts": {},
+  "sessions": {
+    "s_6517bad157e04e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6517bad157e04e",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
