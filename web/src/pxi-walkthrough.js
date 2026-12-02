@@ -37,7 +37,7 @@ export function initPxiWalkthrough() {
     if (inReview && !now) {
       pxwTarget = '';
       pxiDropWalkthrough();
-      for (const id of ['#review-understanding-content', '#review-diff-content', '#review-understanding-files-nav']) $(id)?.replaceChildren();
+      for (const id of ['#rv-rail-content', '#rv-canvas-inner']) $(id)?.replaceChildren();
     }
     inReview = now;
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });

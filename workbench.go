@@ -544,6 +544,10 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 		wb.mu.Unlock()
 		go wb.learnTitle(c, it)
 	case err := <-exited:
+		if c.ctx.Err() != nil {
+			wb.setState(c, "stopped", "")
+			return
+		}
 		msg := c.failure()
 		if err == nil && msg == "" {
 			msg = "pxi exited before it was ready"
@@ -1372,8 +1376,10 @@ var wbScanRoots = []string{
 func repoKey(repo string) string { return strings.ToLower(repo) }
 
 func splitRepo(repo string) (owner, name string) {
-	owner, name, _ = strings.Cut(repo, "/")
-	return owner, name
+	if i := strings.LastIndexByte(repo, '/'); i >= 0 {
+		return repo[:i], repo[i+1:]
+	}
+	return repo, ""
 }
 
 // managedCloneDir is where px0 makes a clone when the user asks it to.

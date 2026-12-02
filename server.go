@@ -74,6 +74,7 @@ type Server struct {
 	agent     *agentManager      // nil unless main wires editing for this session
 	threads   *threadManager    // nil unless editing is wired: threads run on the same harness
 	pr        *prSession        // nil unless main launched this process as `px0 pr ...`
+	prRefMu   sync.RWMutex      // guards diffBase and prHeadSHA
 	diffBase  string            // ref /api/diff and /api/gutter diff against; "HEAD" unless in PR mode
 	prHeadSHA string            // PR mode only: the checked-out PR head commit. Frozen boundary between
 	// the PR's own diff (diffBase..prHeadSHA) and the reviewer's local edits
@@ -106,6 +107,25 @@ func (s *Server) EndStreams() {
 			close(s.streamsDone)
 		}
 	})
+}
+
+func (s *Server) getDiffBase() string {
+	s.prRefMu.RLock()
+	defer s.prRefMu.RUnlock()
+	return s.diffBase
+}
+
+func (s *Server) getPRHeadSHA() string {
+	s.prRefMu.RLock()
+	defer s.prRefMu.RUnlock()
+	return s.prHeadSHA
+}
+
+func (s *Server) setPRRefs(base, head string) {
+	s.prRefMu.Lock()
+	s.diffBase = base
+	s.prHeadSHA = head
+	s.prRefMu.Unlock()
 }
 
 // BasePath returns the URL path prefix configured for this server (e.g. "/" or "/rev-123/").
@@ -269,22 +289,27 @@ func (s *Server) scavenge() {
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
 	done := true // nothing to release before the first request
-	for range tick.C {
-		idle := time.Since(time.Unix(0, s.lastReq.Load()))
-		if s.lsp != nil && idle >= lspIdleFor {
-			s.lsp.ReapIdle(lspIdleFor)
+	for {
+		select {
+		case <-s.streamsDone:
+			return
+		case <-tick.C:
+			idle := time.Since(time.Unix(0, s.lastReq.Load()))
+			if s.lsp != nil && idle >= lspIdleFor {
+				s.lsp.ReapIdle(lspIdleFor)
+			}
+			if idle < idleFor {
+				done = false
+				continue
+			}
+			if done {
+				continue // already released since the last burst of work
+			}
+			render.Scavenge()
+			runtime.GC() // fork: a first GC moves pooled objects (gzip writers) aside; FreeOSMemory's own GC then frees them
+			debug.FreeOSMemory()
+			done = true
 		}
-		if idle < idleFor {
-			done = false
-			continue
-		}
-		if done {
-			continue // already released since the last burst of work
-		}
-		render.Scavenge()
-		runtime.GC() // fork: a first GC moves pooled objects (gzip writers) aside; FreeOSMemory's own GC then frees them
-		debug.FreeOSMemory()
-		done = true
 	}
 }
 
@@ -641,12 +666,14 @@ func (s *Server) SetPR(p *prSession) {
 		s.threads.prContext = s.prThreadContext
 	}
 	if p != nil {
-		s.diffBase = p.diffBase
-		s.prHeadSHA = p.meta.HeadSHA
+		p.mu.Lock()
+		diffBase, headSHA := p.diffBase, p.meta.HeadSHA
+		p.mu.Unlock()
+		s.setPRRefs(diffBase, headSHA)
 		if s.ix != nil {
-			s.ix.SetDiffBase(p.diffBase)
-			s.ix.SetPRHead(p.meta.HeadSHA)
-			s.ix.SetPushedHead(p.meta.HeadSHA)
+			s.ix.SetDiffBase(diffBase)
+			s.ix.SetPRHead(headSHA)
+			s.ix.SetPushedHead(headSHA)
 		}
 		if s.gitWatcher != nil {
 			s.gitWatcher.Trigger()
@@ -1289,18 +1316,20 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if os.IsNotExist(err) && gitAvailable(s.ix.Root()) {
 			diffAvail := false
+			diffBase := s.getDiffBase()
+			prHeadSHA := s.getPRHeadSHA()
 			// A file a local commit deleted has nothing on disk, so the normal
 			// working-tree check below can't vouch for it. Its commit diff can.
 			if ref := q.Get("ref"); ref != "" {
 				diffAvail = gitDiffCommit(s.ix.Root(), rel, ref) != ""
-			} else if avail, ok := s.ix.HasDiffAvailable(rel, s.diffBase, s.pr != nil); ok {
+			} else if avail, ok := s.ix.HasDiffAvailable(rel, diffBase, s.pr != nil); ok {
 				diffAvail = avail
 			} else if s.pr != nil {
-				diffAvail = gitDiffAgainst(s.ix.Root(), rel, s.diffBase) != "" ||
-					gitDiffBetween(s.ix.Root(), rel, s.diffBase, s.prHeadSHA) != "" ||
-					gitDiffAgainst(s.ix.Root(), rel, s.prHeadSHA) != ""
+				diffAvail = gitDiffAgainst(s.ix.Root(), rel, diffBase) != "" ||
+					gitDiffBetween(s.ix.Root(), rel, diffBase, prHeadSHA) != "" ||
+					gitDiffAgainst(s.ix.Root(), rel, prHeadSHA) != ""
 			} else {
-				diffAvail = gitDiffAgainst(s.ix.Root(), rel, s.diffBase) != ""
+				diffAvail = gitDiffAgainst(s.ix.Root(), rel, diffBase) != ""
 			}
 			if diffAvail {
 				d := render.NewDoc("", rel)
@@ -1354,6 +1383,8 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	_, coming := d.Exact()
 	diffAvail := false
 	if gitAvailable(s.ix.Root()) {
+		diffBase := s.getDiffBase()
+		prHeadSHA := s.getPRHeadSHA()
 		if ref := q.Get("ref"); ref != "" {
 			if base := q.Get("base"); base != "" && validSHA(base) && validSHA(ref) {
 				diffAvail = gitDiffBetween(s.ix.Root(), rel, base, ref) != ""
@@ -1362,14 +1393,14 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 				// the file, not whether the working tree has since diverged.
 				diffAvail = gitDiffCommit(s.ix.Root(), rel, ref) != ""
 			}
-		} else if avail, ok := s.ix.HasDiffAvailable(rel, s.diffBase, s.pr != nil); ok {
+		} else if avail, ok := s.ix.HasDiffAvailable(rel, diffBase, s.pr != nil); ok {
 			diffAvail = avail
 		} else if s.pr != nil {
-			diffAvail = gitDiffAgainst(s.ix.Root(), rel, s.diffBase) != "" ||
-				gitDiffBetween(s.ix.Root(), rel, s.diffBase, s.prHeadSHA) != "" ||
-				gitDiffAgainst(s.ix.Root(), rel, s.prHeadSHA) != ""
+			diffAvail = gitDiffAgainst(s.ix.Root(), rel, diffBase) != "" ||
+				gitDiffBetween(s.ix.Root(), rel, diffBase, prHeadSHA) != "" ||
+				gitDiffAgainst(s.ix.Root(), rel, prHeadSHA) != ""
 		} else {
-			diffAvail = gitDiffAgainst(s.ix.Root(), rel, s.diffBase) != ""
+			diffAvail = gitDiffAgainst(s.ix.Root(), rel, diffBase) != ""
 		}
 	}
 	resp := map[string]any{
@@ -1516,24 +1547,36 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, abs)
 }
 
+func isGitInternalPath(rel string) bool {
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == ".git" {
+			return true
+		}
+	}
+	return false
+}
+
 type fileSaveRequest struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 }
 
 func (s *Server) handleFileSave(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		fail(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !localPost(w, r) {
 		return
 	}
 	var req fileSaveRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 20<<20)).Decode(&req); err != nil {
 		fail(w, http.StatusBadRequest, "invalid json: "+err.Error())
 		return
 	}
 	abs, rel, ok := s.safePath(req.Path)
 	if !ok || rel == "" {
 		fail(w, http.StatusBadRequest, "bad path")
+		return
+	}
+	if isGitInternalPath(rel) {
+		fail(w, http.StatusForbidden, "cannot modify .git directory")
 		return
 	}
 
@@ -1576,18 +1619,21 @@ type fsNewRequest struct {
 }
 
 func (s *Server) handleFSNew(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		fail(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !localPost(w, r) {
 		return
 	}
 	var req fsNewRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 		fail(w, http.StatusBadRequest, "invalid json: "+err.Error())
 		return
 	}
 	abs, rel, ok := s.safePath(req.Path)
 	if !ok || rel == "" {
 		fail(w, http.StatusBadRequest, "bad path")
+		return
+	}
+	if isGitInternalPath(rel) {
+		fail(w, http.StatusForbidden, "cannot modify .git directory")
 		return
 	}
 
@@ -1667,7 +1713,9 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	diff := gitDiffAgainst(s.ix.Root(), rel, s.diffBase)
+	diffBase := s.getDiffBase()
+	prHeadSHA := s.getPRHeadSHA()
+	diff := gitDiffAgainst(s.ix.Root(), rel, diffBase)
 	if ui.Verbose {
 		status := "clean"
 		if diff != "" {
@@ -1683,8 +1731,8 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 		"hunks": render.HighlightDiff(rel, diff),
 	}
 	if s.pr != nil {
-		prDiff := gitDiffBetween(s.ix.Root(), rel, s.diffBase, s.prHeadSHA)
-		yourDiff := gitDiffAgainst(s.ix.Root(), rel, s.prHeadSHA)
+		prDiff := gitDiffBetween(s.ix.Root(), rel, diffBase, prHeadSHA)
+		yourDiff := gitDiffAgainst(s.ix.Root(), rel, prHeadSHA)
 		resp["prDiff"] = prDiff
 		resp["yourDiff"] = yourDiff
 		resp["prHunks"] = render.HighlightDiff(rel, prDiff)
@@ -1712,7 +1760,7 @@ func (s *Server) handleGutter(w http.ResponseWriter, r *http.Request) {
 	if ref := r.URL.Query().Get("ref"); ref != "" {
 		added, modified, deleted = gitHunksCommit(s.ix.Root(), rel, ref)
 	} else {
-		added, modified, deleted = gitHunksAgainst(s.ix.Root(), rel, s.diffBase)
+		added, modified, deleted = gitHunksAgainst(s.ix.Root(), rel, s.getDiffBase())
 	}
 	nz := func(v []int) []int { // marshal as [] not null
 		if v == nil {
@@ -2282,13 +2330,14 @@ type gitSyncState struct {
 // the ahead count all measure from the new boundary.
 func (s *Server) syncPRRefs() {
 	s.pr.mu.Lock()
-	s.diffBase = s.pr.diffBase
-	s.prHeadSHA = s.pr.meta.HeadSHA
+	diffBase := s.pr.diffBase
+	prHeadSHA := s.pr.meta.HeadSHA
 	s.pr.mu.Unlock()
+	s.setPRRefs(diffBase, prHeadSHA)
 	if s.ix != nil {
-		s.ix.SetDiffBase(s.diffBase)
-		s.ix.SetPRHead(s.prHeadSHA)
-		s.ix.SetPushedHead(s.prHeadSHA)
+		s.ix.SetDiffBase(diffBase)
+		s.ix.SetPRHead(prHeadSHA)
+		s.ix.SetPushedHead(prHeadSHA)
 	}
 	if s.gitWatcher != nil {
 		s.gitWatcher.Trigger()
@@ -3120,11 +3169,24 @@ func (sm *sessionManager) load() {
 	}
 }
 
+func cloneSession(ws WorkspaceSession) WorkspaceSession {
+	if ws.Tabs != nil {
+		ws.Tabs = append([]SessionTab(nil), ws.Tabs...)
+	}
+	if ws.OpenDirs != nil {
+		ws.OpenDirs = append([]string(nil), ws.OpenDirs...)
+	}
+	if ws.Drafts != nil {
+		ws.Drafts = append([]prComment(nil), ws.Drafts...)
+	}
+	return ws
+}
+
 // Get returns a snapshot of the current workspace session.
 func (sm *sessionManager) Get() WorkspaceSession {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
-	return sm.data
+	return cloneSession(sm.data)
 }
 
 // Update executes a mutation function on the session state under mutex protection
@@ -3140,7 +3202,7 @@ func (sm *sessionManager) Update(fn func(*WorkspaceSession)) WorkspaceSession {
 			}
 		}
 	}
-	return sm.data
+	return cloneSession(sm.data)
 }
 
 // handleSession handles GET and POST requests for /api/session.

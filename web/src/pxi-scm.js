@@ -106,8 +106,9 @@ export function setScmVisible(on) {
     return;
   }
   clearTimeout(scmTimer);
-  // A closed view keeps no rows in memory; the next open redraws.
-  if (scmEl) for (const b of scmEl.querySelectorAll('.scm-sec-body')) b.replaceChildren();
+  // A closed view keeps nothing in the page; the next open rebuilds it.
+  scmEl?.remove();
+  scmEl = null;
   scmSig = '';
   scmFiles.clear();
 }
@@ -130,6 +131,7 @@ async function scmRefresh() {
       api('/api/pxi/stashes').catch(() => ({ stashes: [] })),
       api('/api/pxi/remotes').catch(() => ({ remotes: [], tags: [] })),
     ]);
+    if (!scmVisible || !scmEl) return; // closed while loading
     scmState.history = log.commits || [];
     scmState.branches = { local: branches.local || [], remote: branches.remote || [] };
     scmState.stashes = stashes.stashes || [];

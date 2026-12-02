@@ -5,9 +5,10 @@ import { showToast } from './ui.js';
 import { layout } from './renderer.js';
 import { thrMd } from './thread.js';
 import { onStream, setStreamTopic, watchThread } from './stream.js';
-import { initReviewWalkthrough, loadReviewWalkthrough, getWalkthroughSubTab, setWalkthroughSubTab } from './reviewwalkthrough.js';
+import { initReviewWalkthrough, loadReviewWalkthrough, setWalkthroughHooks, refreshOverviewAuditCards } from './reviewwalkthrough.js';
 
 let currentMode = 'code'; // 'code' | 'review'
+let auditDrawerOpen = false;
 let currentLayout = (typeof localStorage !== 'undefined' && localStorage.getItem('px0-review-layout')) || 'vertical';
 let reviewConfig = {
   name: 'PR Review Workflow',
@@ -139,10 +140,7 @@ export function setMode(mode) {
     if (reviewView) reviewView.hidden = false;
     if (returnPill) returnPill.hidden = true;
     setLayout(currentLayout);
-    setWalkthroughSubTab(getWalkthroughSubTab());
-    if (getWalkthroughSubTab() === 'walkthrough') {
-      loadReviewWalkthrough();
-    }
+    loadReviewWalkthrough(false);
     renderPipeline();
     renderActiveStage();
     loadWorkflowStatus();
@@ -163,6 +161,51 @@ export function setMode(mode) {
   }
 }
 
+export function hasReviewMode() {
+  return !!(S.meta?.git && ((S.meta.gitChanges > 0) || (S.unpushedCount > 0) || S.meta?.pr));
+}
+
+export function updateReviewModeVisibility() {
+  const available = hasReviewMode();
+  const modeSwitch = $('#mode-switch');
+  if (modeSwitch) modeSwitch.hidden = !available;
+  if (!available) {
+    lastJumpContext = null;
+    const returnPill = $('#review-return-pill');
+    if (returnPill) returnPill.hidden = true;
+    if (currentMode === 'review') {
+      setMode('code');
+    }
+  }
+  return available;
+}
+
+export function refreshReviewWorkspace() {
+  if (currentMode === 'review') {
+    loadReviewWalkthrough(false);
+  }
+}
+
+export function setAuditDrawer(open, stageIdx = null) {
+  auditDrawerOpen = !!open;
+  const drawer = $('#rv-drawer');
+  const btn = $('#btn-rv-audit-drawer');
+  if (drawer) drawer.hidden = !auditDrawerOpen;
+  if (btn) {
+    btn.classList.toggle('active', auditDrawerOpen);
+    if (btn.setAttribute) btn.setAttribute('aria-expanded', String(auditDrawerOpen));
+  }
+  if (auditDrawerOpen && typeof stageIdx === 'number') {
+    activeStageIdx = stageIdx;
+    renderPipeline();
+    renderActiveStage();
+  }
+}
+
+export function isAuditDrawerOpen() {
+  return auditDrawerOpen;
+}
+
 export function disconnectWorkflowStream() {
   setStreamTopic('review', false);
   releaseStageThread();
@@ -179,16 +222,49 @@ function releaseStageThread() {
 }
 
 export function initReviewFlow() {
+  setWalkthroughHooks({
+    getAuditState: () => {
+      const stagesList = getWorkflowStages();
+      const runStages = currentRun ? getStages(currentRun) : null;
+      const stages = (runStages && runStages.length === stagesList.length)
+        ? runStages
+        : stagesList.map(s => ({ def: s, status: 'pending' }));
+      return { stages, run: currentRun };
+    },
+    openAuditStage: (idx) => setAuditDrawer(true, idx),
+    runAudit: () => runWorkflow(0),
+    stopAudit: () => stopWorkflow(),
+    jumpToCode: (path, line, stageTitle) => {
+      lastJumpContext = { path, line, stageTitle: stageTitle || 'Review' };
+      setMode('code');
+      if (path) openFile(path, { line: line || 1 });
+    },
+    isInReviewMode: () => currentMode === 'review',
+    toggleAuditDrawer: () => setAuditDrawer(!auditDrawerOpen),
+    isAuditDrawerOpen: () => auditDrawerOpen,
+    closeAuditDrawer: () => setAuditDrawer(false)
+  });
+
   initReviewWalkthrough();
   wireModeControls();
+  wireAuditDrawerControls();
   wireLayoutControls();
   wirePipelineActions();
   wireComposeActions();
   wireHyperlinks();
   wireInlineStageEditor();
   wireAddStageModal();
+  wireConfigDialog();
   wireWorkflowNameEditor();
   wireStreams();
+  updateStagesCountBadge();
+}
+
+function wireAuditDrawerControls() {
+  const btnToggle = $('#btn-rv-audit-drawer');
+  const btnClose = $('#btn-rv-drawer-close');
+  if (btnToggle) btnToggle.onclick = () => setAuditDrawer(!auditDrawerOpen);
+  if (btnClose) btnClose.onclick = () => setAuditDrawer(false);
 }
 
 function wireModeControls() {
@@ -212,10 +288,21 @@ function wireModeControls() {
 
   // Keyboard shortcuts: Mod+Shift+V (Review Mode), Mod+Shift+C (Code Mode)
   document.addEventListener('keydown', (e) => {
+    const isEditable = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+    };
+    if (isEditable(document.activeElement) || isEditable(e.target)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
-      e.preventDefault();
-      setMode(currentMode === 'review' ? 'code' : 'review');
+      if (currentMode === 'review') {
+        e.preventDefault();
+        setMode('code');
+      } else if (hasReviewMode()) {
+        e.preventDefault();
+        setMode('review');
+      }
     } else if (mod && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
       e.preventDefault();
       setMode('code');
@@ -359,7 +446,13 @@ function updateBackgroundStatusDot() {
   }
 }
 
+function updateStagesCountBadge() {
+  const badge = $('#review-stages-count-badge');
+  if (badge) badge.textContent = String(getWorkflowStages().length);
+}
+
 function renderPipeline() {
+  updateStagesCountBadge();
   const container = $('#review-stages-container');
   if (!container) return;
 
@@ -377,60 +470,34 @@ function renderPipeline() {
     ? runStages
     : stagesList.map(s => ({ def: s, status: 'pending' }));
 
+  const auditBtn = $('#btn-rv-audit-drawer');
+  if (auditBtn) {
+    auditBtn.classList.toggle('running', currentRun?.status === 'running');
+  }
+
   container.innerHTML = '';
   items.forEach((st, idx) => {
     const def = getDef(st);
     const title = getTitle(def) || `Stage ${idx + 1}`;
-    const question = getQuestion(def) || '';
     const status = getStatus(st);
     const isActive = idx === activeStageIdx;
 
     const card = document.createElement('div');
-    card.className = `review-stage-card ${status} ${isActive ? 'active' : ''}`;
+    card.className = `review-stage-card status-${status} ${isActive ? 'active' : ''}`;
     card.dataset.index = String(idx);
 
     const iconHtml = statusIcons[status] || statusIcons.pending;
 
     card.innerHTML = `
-      <div class="review-stage-card-icon">${iconHtml}</div>
-      <div class="review-stage-card-body">
-        <div class="review-stage-card-num">Stage ${idx + 1}</div>
-        <div class="review-stage-card-title">${esc(title)}</div>
-        <div class="review-stage-card-desc" title="${esc(question)}">${esc(question)}</div>
-      </div>
-      <div class="review-stage-card-actions">
-        <span class="review-stage-card-tag">${status}</span>
-        <button type="button" class="mini review-stage-card-edit-btn" title="Edit this stage">✏️</button>
-        <button type="button" class="mini review-stage-remove-btn" title="Remove stage from workflow" aria-label="Remove stage">&times;</button>
-      </div>
+      <span class="review-stage-icon">${iconHtml}</span>
+      <span class="review-stage-card-title">${esc(title)}</span>
     `;
 
-    card.onclick = (e) => {
-      if (e.target.closest('.review-stage-remove-btn') || e.target.closest('.review-stage-card-edit-btn')) return;
+    card.onclick = () => {
       activeStageIdx = idx;
       renderPipeline();
       renderActiveStage();
     };
-
-    const editBtn = card.querySelector('.review-stage-card-edit-btn');
-    if (editBtn) {
-      editBtn.onclick = (e) => {
-        e.stopPropagation();
-        activeStageIdx = idx;
-        renderPipeline();
-        renderActiveStage();
-        openInlineStageEditor();
-      };
-    }
-
-    const removeBtn = card.querySelector('.review-stage-remove-btn');
-    if (removeBtn) {
-      removeBtn.onclick = async (e) => {
-        e.stopPropagation();
-        await removeStage(idx);
-      };
-    }
-
     container.appendChild(card);
   });
 
@@ -440,12 +507,14 @@ function renderPipeline() {
   const btnStop = $('#btn-stop-review-flow');
   if (btnRun) btnRun.hidden = isRunning;
   if (btnStop) btnStop.hidden = !isRunning;
+
+  refreshOverviewAuditCards();
 }
 
 async function removeStage(idx) {
   const stages = getWorkflowStages();
   if (stages.length <= 1) {
-    showToast('Workflow must have at least one stage');
+    showToast('Workflow', 'Workflow must have at least one stage');
     return;
   }
   const def = stages[idx];
@@ -461,7 +530,7 @@ async function removeStage(idx) {
   }
   try {
     await saveConfigToServer();
-    showToast(`Removed stage: ${removedTitle}`, 'info', 2000);
+    showToast('Stage removed', removedTitle, 2000);
     renderPipeline();
     renderActiveStage();
   } catch (err) {
@@ -496,7 +565,7 @@ function renderActiveStage() {
 
   const runStages = currentRun ? getStages(currentRun) : null;
   const currentStageState = runStages ? runStages[activeStageIdx] : null;
-  const def = getDef(currentStageState) || stages[activeStageIdx] || {};
+  const def = currentStageState ? getDef(currentStageState) : (stages[activeStageIdx] || {});
 
   const badge = $('#review-stage-badge');
   const title = $('#review-stage-title');
@@ -603,9 +672,25 @@ function wireInlineStageEditor() {
       def.prompt = newPrompt;
       def.Prompt = newPrompt;
 
+      const runStages = currentRun ? getStages(currentRun) : null;
+      if (runStages && runStages[activeStageIdx]) {
+        const st = runStages[activeStageIdx];
+        const stDef = st.def || st.Def;
+        if (stDef) {
+          stDef.title = newTitle;
+          stDef.Title = newTitle;
+          stDef.question = newQ;
+          stDef.Question = newQ;
+          stDef.prompt = newPrompt;
+          stDef.Prompt = newPrompt;
+        } else {
+          st.def = { ...def };
+        }
+      }
+
       try {
         await saveConfigToServer();
-        showToast('Stage updated successfully', 'success', 2000);
+        showToast('Stage updated', newTitle, 2000);
         const inlineEditor = $('#review-stage-inline-editor');
         const questionBanner = $('#review-question-banner');
         if (inlineEditor) inlineEditor.hidden = true;
@@ -721,7 +806,7 @@ function wireComposeActions() {
     const currentStageState = runStages ? runStages[activeStageIdx] : null;
     const threadId = currentStageState ? getThreadId(currentStageState) : '';
     if (!threadId) {
-      showToast('Run the stage first before asking follow-up questions.');
+      showToast('Workflow', 'Run the stage first before asking follow-up questions.');
       return;
     }
 
@@ -784,8 +869,9 @@ async function stopWorkflow() {
 
 function wireHyperlinks() {
   document.addEventListener('click', (e) => {
-    const link = e.target.closest('a.thr-link, .review-code-ref');
+    const link = e.target?.closest?.('a.thr-link, .review-code-ref');
     if (!link || !link.dataset.path) return;
+    if (!link.closest('#review-view')) return;
 
     e.preventDefault();
     const path = link.dataset.path;
@@ -843,7 +929,7 @@ function wireAddStageModal() {
       const prompt = (promptIn?.value || '').trim();
 
       if (!title) {
-        showToast('Please provide a stage title');
+        showToast('Add Stage', 'Please provide a stage title');
         return;
       }
 
@@ -865,8 +951,160 @@ function wireAddStageModal() {
 
       try {
         await saveConfigToServer();
-        showToast(`Added stage: ${title}`, 'success', 2000);
+        showToast('Stage added', title, 2000);
         closeAddModal();
+        renderPipeline();
+        renderActiveStage();
+      } catch (err) {
+        showToast('!', err.message);
+      }
+    };
+  }
+}
+
+function wireConfigDialog() {
+  const btnSettings = $('#btn-review-settings');
+  const dialog = $('#review-config-dialog');
+  const closeBtn = $('#review-config-close');
+  const nameIn = $('#review-config-wf-name');
+  const stagesEl = $('#review-config-stages');
+  const saveBtn = $('#review-config-save');
+
+  let draftStages = [];
+
+  const renderDraftStages = () => {
+    if (!stagesEl) return;
+    stagesEl.innerHTML = '';
+    draftStages.forEach((st, idx) => {
+      const row = document.createElement('div');
+      row.className = 'review-config-stage-row';
+      row.dataset.index = String(idx);
+
+      row.innerHTML = `
+        <div class="review-config-stage-head">
+          <span class="review-config-stage-num">Stage ${idx + 1}</span>
+          <button type="button" class="mini review-config-del" title="Remove stage" aria-label="Remove stage">&times;</button>
+        </div>
+        <div class="review-config-field">
+          <label>Title</label>
+          <input type="text" class="cfg-stage-title" value="${esc(getTitle(st))}" placeholder="Stage title">
+        </div>
+        <div class="review-config-field">
+          <label>Question</label>
+          <input type="text" class="cfg-stage-q" value="${esc(getQuestion(st))}" placeholder="Review question">
+        </div>
+        <div class="review-config-field">
+          <label>Prompt</label>
+          <textarea rows="2" class="cfg-stage-prompt" placeholder="Detailed instructions for the AI reviewer...">${esc(getPrompt(st))}</textarea>
+        </div>
+      `;
+
+      const titleField = row.querySelector('.cfg-stage-title');
+      const qField = row.querySelector('.cfg-stage-q');
+      const promptField = row.querySelector('.cfg-stage-prompt');
+      if (titleField) titleField.oninput = () => { st.title = titleField.value; st.Title = titleField.value; };
+      if (qField) qField.oninput = () => { st.question = qField.value; st.Question = qField.value; };
+      if (promptField) promptField.oninput = () => { st.prompt = promptField.value; st.Prompt = promptField.value; };
+
+      const delBtn = row.querySelector('.review-config-del');
+      if (delBtn) {
+        delBtn.onclick = () => {
+          if (draftStages.length <= 1) {
+            showToast('Workflow', 'Workflow must have at least one stage');
+            return;
+          }
+          draftStages.splice(idx, 1);
+          renderDraftStages();
+        };
+      }
+
+      stagesEl.appendChild(row);
+    });
+  };
+
+  const openConfigDialog = () => {
+    if (!dialog) return;
+    if (nameIn) nameIn.value = getWorkflowName();
+    draftStages = getWorkflowStages().map(s => ({
+      ...s,
+      id: s.id || s.ID || `stage-${Date.now()}`,
+      title: getTitle(s),
+      question: getQuestion(s),
+      prompt: getPrompt(s),
+      passPreviousContext: s.passPreviousContext ?? s.PassPreviousContext ?? true
+    }));
+    renderDraftStages();
+    dialog.hidden = false;
+    if (nameIn) nameIn.focus();
+  };
+
+  const closeConfigDialog = () => {
+    if (dialog) dialog.hidden = true;
+  };
+
+  if (btnSettings) btnSettings.onclick = openConfigDialog;
+  if (closeBtn) closeBtn.onclick = closeConfigDialog;
+  if (dialog) {
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) closeConfigDialog();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dialog && !dialog.hidden) {
+      e.preventDefault();
+      closeConfigDialog();
+    }
+  });
+
+  if (saveBtn) {
+    saveBtn.onclick = async () => {
+      if (draftStages.length === 0) {
+        showToast('Workflow', 'Workflow must have at least one stage');
+        return;
+      }
+
+      // Read latest values from DOM in case oninput wasn't fired
+      const rows = stagesEl ? $$('.review-config-stage-row', stagesEl) : [];
+      const updatedStages = draftStages.map((st, idx) => {
+        const row = rows[idx];
+        const titleVal = (row?.querySelector('.cfg-stage-title')?.value ?? getTitle(st)).trim() || `Stage ${idx + 1}`;
+        const qVal = (row?.querySelector('.cfg-stage-q')?.value ?? getQuestion(st)).trim();
+        const promptVal = (row?.querySelector('.cfg-stage-prompt')?.value ?? getPrompt(st)).trim();
+        return {
+          ...st,
+          title: titleVal,
+          Title: titleVal,
+          question: qVal,
+          Question: qVal,
+          prompt: promptVal,
+          Prompt: promptVal
+        };
+      });
+
+      const newName = (nameIn?.value || '').trim() || getWorkflowName();
+      reviewConfig.name = newName;
+      reviewConfig.stages = updatedStages;
+      if (reviewConfig.workflows?.[0]) {
+        reviewConfig.workflows[0].name = newName;
+        reviewConfig.workflows[0].stages = updatedStages;
+      }
+
+      const runStages = currentRun ? getStages(currentRun) : null;
+      if (runStages && runStages.length === updatedStages.length) {
+        updatedStages.forEach((def, idx) => {
+          const st = runStages[idx];
+          if (st) st.def = { ...def };
+        });
+      }
+
+      if (activeStageIdx >= updatedStages.length) {
+        activeStageIdx = Math.max(0, updatedStages.length - 1);
+      }
+
+      try {
+        await saveConfigToServer();
+        showToast('Workflow saved', newName, 2000);
+        closeConfigDialog();
         renderPipeline();
         renderActiveStage();
       } catch (err) {

@@ -72,12 +72,10 @@ func TestHostGuardRefusesCrossSiteWrites(t *testing.T) {
 		t.Errorf("Sec-Fetch-Site cross-site: want 403, got %d", rec.Code)
 	}
 
-	// px0's own page, and non-browser clients without Origin, still save.
+	// px0's own page still saves. Since upstream's 6377f89 the save handler
+	// itself (localPost) also refuses a request without an Origin.
 	if rec := serve(h, "POST", "/api/file/save", host, "http://127.0.0.1:7777", body); rec.Code != http.StatusOK {
 		t.Fatalf("same-origin save: want 200, got %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := serve(h, "POST", "/api/file/save", host, "", `{"path":"main.go","content":"ok\n"}`); rec.Code != http.StatusOK {
-		t.Fatalf("no-Origin save: want 200, got %d", rec.Code)
 	}
 }
 

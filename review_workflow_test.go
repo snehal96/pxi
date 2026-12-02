@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -475,5 +476,228 @@ func TestReviewWalkthroughEndpoint(t *testing.T) {
 
 	if resp.Files == nil {
 		t.Fatalf("expected non-nil files array")
+	}
+}
+
+func TestReviewWalkthroughCleanRepoAndUnpushedRange(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not in PATH")
+	}
+
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+		}
+	}
+
+	// Set up a bare upstream remote and a local clone with one initial commit pushed.
+	remote := t.TempDir()
+	runGit(remote, "init", "--bare")
+
+	local := t.TempDir()
+	runGit(local, "init")
+	runGit(local, "remote", "add", "origin", remote)
+	if err := os.WriteFile(filepath.Join(local, "a.go"), []byte("package p\n\nfunc A() int { return 1 }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(local, "add", ".")
+	runGit(local, "commit", "-m", "initial commit")
+	runGit(local, "push", "-u", "origin", "HEAD")
+
+	// 1. Clean repo synced with upstream: walkthrough should return 0 files (no HEAD~1..HEAD fallback).
+	ix := NewIndex(local)
+	ix.Build()
+	s := NewServer(ix, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/review/walkthrough", nil)
+	rec := httptest.NewRecorder()
+	s.handleReviewWalkthrough(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var cleanResp ReviewWalkthroughResponse
+	if err := json.NewDecoder(rec.Body).Decode(&cleanResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(cleanResp.Files) != 0 {
+		t.Fatalf("expected 0 files on clean synced repo, got %d (%+v)", len(cleanResp.Files), cleanResp.Files)
+	}
+
+	// 2. Add a local unpushed commit: walkthrough should diff upstream..HEAD.
+	if err := os.WriteFile(filepath.Join(local, "a.go"), []byte("package p\n\nfunc A() int { return 2 }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(local, "add", "a.go")
+	runGit(local, "commit", "-m", "unpushed change")
+	ix.UpdateGitStatus()
+
+	rec2 := httptest.NewRecorder()
+	s.handleReviewWalkthrough(rec2, httptest.NewRequest(http.MethodGet, "/api/review/walkthrough", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	var unpushedResp ReviewWalkthroughResponse
+	if err := json.NewDecoder(rec2.Body).Decode(&unpushedResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(unpushedResp.Files) != 1 || unpushedResp.Files[0].Path != "a.go" {
+		t.Fatalf("expected 1 unpushed file a.go, got %+v", unpushedResp.Files)
+	}
+	if unpushedResp.HeadRef != "HEAD" {
+		t.Fatalf("expected headRef HEAD, got %q", unpushedResp.HeadRef)
+	}
+}
+
+func TestReviewWorkflowFailureStatusAndSSEPayload(t *testing.T) {
+	tmp := t.TempDir()
+	ix := NewIndex(tmp)
+	s := NewServer(ix, nil)
+	defer s.EndStreams()
+
+	ch, unsub := s.reviewFlow.subscribe()
+	defer unsub()
+
+	run, err := s.reviewFlow.Run("standard", 0)
+	if err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+
+	var gotStageFailed bool
+	var gotRunCompleted bool
+	deadline := time.After(2 * time.Second)
+	for !gotStageFailed {
+		select {
+		case ev := <-ch:
+			if ev.Name == "run_completed" {
+				gotRunCompleted = true
+			}
+			if ev.Name == "stage_failed" {
+				gotStageFailed = true
+				var payload struct {
+					RunID      string            `json:"runId"`
+					StageIndex int               `json:"stageIndex"`
+					Stage      *ReviewStageState `json:"stage"`
+				}
+				if err := json.Unmarshal([]byte(ev.Data), &payload); err != nil {
+					t.Fatalf("failed to unmarshal stage_failed payload: %v", err)
+				}
+				if payload.RunID != run.ID {
+					t.Fatalf("stage_failed runId = %q, want %q", payload.RunID, run.ID)
+				}
+				if payload.StageIndex != 0 {
+					t.Fatalf("stage_failed stageIndex = %d, want 0", payload.StageIndex)
+				}
+				if payload.Stage == nil || payload.Stage.Status != "failed" {
+					t.Fatalf("stage_failed stage = %+v, want failed", payload.Stage)
+				}
+			}
+		case <-deadline:
+			t.Fatal("timeout waiting for stage_failed event")
+		}
+	}
+
+	// Drain briefly to ensure run_completed is NOT emitted after stage_failed.
+	drain := time.After(50 * time.Millisecond)
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Name == "run_completed" {
+				gotRunCompleted = true
+			}
+		case <-drain:
+			goto doneDrain
+		}
+	}
+doneDrain:
+	if gotRunCompleted {
+		t.Fatal("unexpected run_completed event after stage failure")
+	}
+
+	finalRun := s.reviewFlow.getRun()
+	if finalRun.Status != "failed" {
+		t.Fatalf("run status = %q, want failed", finalRun.Status)
+	}
+}
+
+func TestReviewWorkflowWaitForThreadTurnErrorWithReply(t *testing.T) {
+	tmp := t.TempDir()
+	ix := NewIndex(tmp)
+	s := NewServer(ix, nil)
+	defer s.EndStreams()
+
+	a, err := newAgentManager(tmp, "echo {prompt}", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetAgent(a)
+
+	// Initial snapshot already finished with both partial Reply and Error
+	th := &thread{
+		ID: "t-init-err",
+		Turns: []*threadTurn{
+			{ID: 1, Reply: "partial output", Error: "exit status 1", Running: false},
+		},
+	}
+	s.threads.mu.Lock()
+	s.threads.threads[th.ID] = th
+	s.threads.mu.Unlock()
+
+	if err := s.reviewFlow.waitForThreadTurn(context.Background(), th.ID); err == nil || !strings.Contains(err.Error(), "exit status 1") {
+		t.Fatalf("expected error from initial snapshot with Error+Reply, got %v", err)
+	}
+
+	// Running thread that completes with both Reply and Error
+	th2 := &thread{
+		ID: "t-stream-err",
+		Turns: []*threadTurn{
+			{ID: 1, Running: true},
+		},
+	}
+	s.threads.mu.Lock()
+	s.threads.threads[th2.ID] = th2
+	s.threads.mu.Unlock()
+
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		s.threads.mu.Lock()
+		th2.Turns[0].Reply = "some partial text"
+		th2.Turns[0].Error = "harness crashed"
+		th2.Turns[0].Running = false
+		s.threads.publishThreadLocked(th2)
+		s.threads.mu.Unlock()
+	}()
+
+	if err := s.reviewFlow.waitForThreadTurn(context.Background(), th2.ID); err == nil || !strings.Contains(err.Error(), "harness crashed") {
+		t.Fatalf("expected error from streamed thread with Error+Reply, got %v", err)
+	}
+}
+
+func TestReviewWorkflowRunStopNilManagerReturns503(t *testing.T) {
+	s := &Server{}
+
+	for _, tc := range []struct {
+		name    string
+		path    string
+		handler func(http.ResponseWriter, *http.Request)
+	}{
+		{"run", "/api/review-workflow/run", s.handleReviewWorkflowRun},
+		{"stop", "/api/review-workflow/stop", s.handleReviewWorkflowStop},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{}`))
+		req.Host = "127.0.0.1:7777"
+		req.Header.Set("Origin", "http://127.0.0.1:7777")
+		rec := httptest.NewRecorder()
+		tc.handler(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s with nil reviewFlow: got %d, want 503", tc.name, rec.Code)
+		}
 	}
 }

@@ -57,7 +57,7 @@ func nestedWorktreeExcludes(root string) []string {
 // gitAddAllArgs is `git -C root add -A -- <relpath>`, leaving out nested
 // worktrees when the whole tree is staged.
 func gitAddAllArgs(root, relpath string) []string {
-	args := []string{"-C", root, "add", "-A", "--", relpath}
+	args := []string{"add", "-A", "--", relpath} // run with gitCmd, which adds -C root
 	if relpath == "." {
 		args = append(args, nestedWorktreeExcludes(root)...)
 	}

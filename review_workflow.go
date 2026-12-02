@@ -205,17 +205,17 @@ func (m *ReviewWorkflowManager) saveConfig(cfg ReviewWorkflowConfig) error {
 		activeStages := cfg.Stages
 		newStages := make([]*ReviewStageState, len(activeStages))
 		for i, st := range activeStages {
-			found := false
+			var matched *ReviewStageState
 			for _, existing := range m.run.Stages {
 				if existing.Def.ID == st.ID {
-					existingCopy := *existing
-					existingCopy.Def = st
-					newStages[i] = &existingCopy
-					found = true
+					existing.Def = st
+					matched = existing
 					break
 				}
 			}
-			if !found {
+			if matched != nil {
+				newStages[i] = matched
+			} else {
 				newStages[i] = &ReviewStageState{
 					Def:    st,
 					Status: "pending",
@@ -253,20 +253,23 @@ func (m *ReviewWorkflowManager) getConfig() ReviewWorkflowConfig {
 	return m.config
 }
 
-func (m *ReviewWorkflowManager) getRun() *ReviewWorkflowRun {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.run == nil {
+func copyRun(run *ReviewWorkflowRun) *ReviewWorkflowRun {
+	if run == nil {
 		return nil
 	}
-	// Return a copy
-	c := *m.run
-	c.Stages = make([]*ReviewStageState, len(m.run.Stages))
-	for i, st := range m.run.Stages {
+	c := *run
+	c.Stages = make([]*ReviewStageState, len(run.Stages))
+	for i, st := range run.Stages {
 		stCopy := *st
 		c.Stages[i] = &stCopy
 	}
 	return &c
+}
+
+func (m *ReviewWorkflowManager) getRun() *ReviewWorkflowRun {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return copyRun(m.run)
 }
 
 func (m *ReviewWorkflowManager) broadcastLocked(name string, v any) {
@@ -358,7 +361,7 @@ func (m *ReviewWorkflowManager) Stop() (*ReviewWorkflowRun, error) {
 	defer m.mu.Unlock()
 
 	if m.run == nil || m.run.Status != "running" {
-		return m.run, nil
+		return copyRun(m.run), nil
 	}
 
 	if m.cancelFn != nil {
@@ -379,7 +382,7 @@ func (m *ReviewWorkflowManager) Stop() (*ReviewWorkflowRun, error) {
 		}
 	}
 	m.broadcastLocked("run_stopped", m.run)
-	return m.run, nil
+	return copyRun(m.run), nil
 }
 
 func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWorkflowRun, startIdx int) {
@@ -393,15 +396,26 @@ func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWork
 		m.mu.Unlock()
 	}()
 
-	for idx := startIdx; idx < len(run.Stages); idx++ {
+	for idx := startIdx; ; idx++ {
 		select {
 		case <-ctx.Done():
 			return
 		default:
 		}
 
-		stage := run.Stages[idx]
 		m.mu.Lock()
+		if idx >= len(run.Stages) {
+			m.mu.Unlock()
+			break
+		}
+		stage := run.Stages[idx]
+		stageDef := stage.Def
+		var prevThreadID, prevTitle string
+		if stageDef.PassPreviousContext && idx > 0 && idx-1 < len(run.Stages) {
+			prevStage := run.Stages[idx-1]
+			prevThreadID = prevStage.ThreadID
+			prevTitle = prevStage.Def.Title
+		}
 		run.ActiveStage = idx
 		stage.Status = "running"
 		stage.Started = time.Now().UnixMilli()
@@ -414,19 +428,16 @@ func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWork
 		m.mu.Unlock()
 
 		// Build prompt with context if requested
-		fullPrompt := stage.Def.Prompt
-		if stage.Def.PassPreviousContext && idx > 0 {
-			prevStage := run.Stages[idx-1]
-			if prevStage.ThreadID != "" && m.server != nil && m.server.threads != nil {
-				if prevT := m.server.threads.Get(prevStage.ThreadID); prevT != nil && len(prevT.Turns) > 0 {
-					prevReply := strings.TrimSpace(prevT.Turns[len(prevT.Turns)-1].Reply)
-					if len(prevReply) > 1800 {
-						prevReply = prevReply[:1800] + "..."
-					}
-					if prevReply != "" {
-						fullPrompt = fmt.Sprintf("Context from previous review stage (%s):\n\"\"\"\n%s\n\"\"\"\n\nReview Question for this stage:\n%s\n\nInstructions:\n%s",
-							prevStage.Def.Title, prevReply, stage.Def.Question, stage.Def.Prompt)
-					}
+		fullPrompt := stageDef.Prompt
+		if stageDef.PassPreviousContext && prevThreadID != "" && m.server != nil && m.server.threads != nil {
+			if prevT := m.server.threads.Get(prevThreadID); prevT != nil && len(prevT.Turns) > 0 {
+				prevReply := strings.TrimSpace(prevT.Turns[len(prevT.Turns)-1].Reply)
+				if len(prevReply) > 1800 {
+					prevReply = prevReply[:1800] + "..."
+				}
+				if prevReply != "" {
+					fullPrompt = fmt.Sprintf("Context from previous review stage (%s):\n\"\"\"\n%s\n\"\"\"\n\nReview Question for this stage:\n%s\n\nInstructions:\n%s",
+						prevTitle, prevReply, stageDef.Question, stageDef.Prompt)
 				}
 			}
 		}
@@ -442,7 +453,13 @@ func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWork
 			stage.Status = "failed"
 			stage.Error = "AI thread system not available"
 			stage.Finished = time.Now().UnixMilli()
-			m.broadcastLocked("stage_failed", stage)
+			run.Status = "failed"
+			run.Updated = stage.Finished
+			m.broadcastLocked("stage_failed", map[string]any{
+				"runId":      run.ID,
+				"stageIndex": idx,
+				"stage":      stage,
+			})
 			m.mu.Unlock()
 			return
 		}
@@ -454,7 +471,13 @@ func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWork
 			stage.Status = "failed"
 			stage.Error = err.Error()
 			stage.Finished = time.Now().UnixMilli()
-			m.broadcastLocked("stage_failed", stage)
+			run.Status = "failed"
+			run.Updated = stage.Finished
+			m.broadcastLocked("stage_failed", map[string]any{
+				"runId":      run.ID,
+				"stageIndex": idx,
+				"stage":      stage,
+			})
 			m.mu.Unlock()
 			return
 		}
@@ -472,14 +495,29 @@ func (m *ReviewWorkflowManager) orchestrate(ctx context.Context, run *ReviewWork
 		err = m.waitForThreadTurn(ctx, t.ID)
 		if err != nil {
 			m.mu.Lock()
+			stage.Finished = time.Now().UnixMilli()
 			if errors.Is(err, context.Canceled) {
 				stage.Status = "stopped"
+				if run.Status == "running" {
+					run.Status = "stopped"
+					run.Updated = stage.Finished
+				}
+				m.broadcastLocked("stage_updated", map[string]any{
+					"runId":      run.ID,
+					"stageIndex": idx,
+					"stage":      stage,
+				})
 			} else {
 				stage.Status = "failed"
 				stage.Error = err.Error()
+				run.Status = "failed"
+				run.Updated = stage.Finished
+				m.broadcastLocked("stage_failed", map[string]any{
+					"runId":      run.ID,
+					"stageIndex": idx,
+					"stage":      stage,
+				})
 			}
-			stage.Finished = time.Now().UnixMilli()
-			m.broadcastLocked("stage_failed", stage)
 			m.mu.Unlock()
 			return
 		}
@@ -516,6 +554,12 @@ func (m *ReviewWorkflowManager) waitForThreadTurn(ctx context.Context, threadID 
 		var t thread
 		if err := json.Unmarshal(initial.data, &t); err == nil {
 			if !t.running() {
+				if len(t.Turns) > 0 {
+					lastTurn := t.Turns[len(t.Turns)-1]
+					if lastTurn.Error != "" {
+						return errors.New(lastTurn.Error)
+					}
+				}
 				return nil
 			}
 		}
@@ -536,7 +580,7 @@ func (m *ReviewWorkflowManager) waitForThreadTurn(ctx context.Context, threadID 
 					if !t.running() {
 						if len(t.Turns) > 0 {
 							lastTurn := t.Turns[len(t.Turns)-1]
-							if lastTurn.Error != "" && lastTurn.Reply == "" {
+							if lastTurn.Error != "" {
 								return errors.New(lastTurn.Error)
 							}
 						}
@@ -594,7 +638,11 @@ func (s *Server) handleReviewWorkflowConfig(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleReviewWorkflowRun(w http.ResponseWriter, r *http.Request) {
-	if !localPost(w, r) || s.reviewFlow == nil {
+	if !localPost(w, r) {
+		return
+	}
+	if s.reviewFlow == nil {
+		fail(w, http.StatusServiceUnavailable, "review workflow not available")
 		return
 	}
 	var body struct {
@@ -613,7 +661,11 @@ func (s *Server) handleReviewWorkflowRun(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleReviewWorkflowStop(w http.ResponseWriter, r *http.Request) {
-	if !localPost(w, r) || s.reviewFlow == nil {
+	if !localPost(w, r) {
+		return
+	}
+	if s.reviewFlow == nil {
+		fail(w, http.StatusServiceUnavailable, "review workflow not available")
 		return
 	}
 	run, err := s.reviewFlow.Stop()
@@ -690,7 +742,21 @@ func (s *Server) handleReviewWorkflowStream(w http.ResponseWriter, r *http.Reque
 
 // ---------------------------------------------------------------- Review Walkthrough & Understanding
 
-// ReviewWalkthroughFile holds one file's diff hunks and extracted cognitive understanding.
+// ChangedSymbol represents an actual function, type, class, or section added/modified/deleted in a diff.
+type ChangedSymbol struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`   // "func", "type", "class", "section", "selector"
+	Action string `json:"action"` // "added", "modified", "deleted"
+	Line   int    `json:"line"`
+}
+
+// ReviewCommitInfo is a compact commit entry for the Review Overview.
+type ReviewCommitInfo struct {
+	SHA     string `json:"sha"`
+	Subject string `json:"subject"`
+}
+
+// ReviewWalkthroughFile holds one file's diff hunks and extracted structural understanding.
 type ReviewWalkthroughFile struct {
 	Path          string               `json:"path"`
 	Status        string               `json:"status"` // "M", "A", "D"
@@ -698,6 +764,7 @@ type ReviewWalkthroughFile struct {
 	Deletions     int                  `json:"deletions"`
 	Diff          string               `json:"diff"`
 	Hunks         []render.DiffHunk    `json:"hunks"`
+	Symbols       []ChangedSymbol      `json:"symbols,omitempty"`
 	Understanding *ReviewUnderstanding `json:"understanding"`
 }
 
@@ -727,6 +794,8 @@ type ReviewWalkthroughResponse struct {
 	BaseRef        string                  `json:"baseRef"`
 	HeadRef        string                  `json:"headRef"`
 	PRMode         bool                    `json:"prMode"`
+	Title          string                  `json:"title,omitempty"`
+	Commits        []ReviewCommitInfo      `json:"commits,omitempty"`
 }
 
 var (
@@ -740,7 +809,177 @@ var (
 	reFallback   = regexp.MustCompile(`(?i)(?:fallback|default:|recover\(\)|except\s*:|catch\s*\()`)
 	rePanic      = regexp.MustCompile(`(?i)(?:panic\(|fatal\(|fatalf\(|assert\()`)
 	reFuncDef    = regexp.MustCompile(`(?i)\b(?:func\s+|function\s+|class\s+|def\s+|type\s+\w+\s+(?:struct|interface))\b`)
+
+	// Symbol extraction regexes across common languages
+	reGoFunc      = regexp.MustCompile(`^func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)\s*\(`)
+	reGoType      = regexp.MustCompile(`^type\s+([A-Za-z_]\w*)\s+(?:struct|interface|func|\w)`)
+	reJSFunc      = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(`)
+	reJSConstFn   = regexp.MustCompile(`^(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>`)
+	reClassDecl   = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?class\s+([A-Za-z_$][\w$]*)`)
+	rePyDef       = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(`)
+	reRustFn      = regexp.MustCompile(`^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)`)
+	reRustType    = regexp.MustCompile(`^(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait)\s+([A-Za-z_]\w*)`)
+	reMdHeading   = regexp.MustCompile(`^#{1,3}\s+(.+)$`)
+	reCSSRule     = regexp.MustCompile(`^([.#][A-Za-z_][\w-]*)(?:\s*[,{:\s])`)
+	reHTMLSection = regexp.MustCompile(`^<(?:section|aside|header|main|nav|footer|dialog|form|div)\b[^>]*\bid="([^"]+)"`)
+	reHunkCtx     = regexp.MustCompile(`^@@[^@]+@@\s*(.+)$`)
 )
+
+func matchSymbolLine(ext, line string) (name, kind string) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" {
+		return "", ""
+	}
+	switch ext {
+	case ".go":
+		if m := reGoFunc.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1] + "()", "func"
+		}
+		if m := reGoType.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1], "type"
+		}
+	case ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx":
+		if m := reJSFunc.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1] + "()", "func"
+		}
+		if m := reJSConstFn.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1] + "()", "func"
+		}
+		if m := reClassDecl.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1], "class"
+		}
+	case ".py":
+		if m := rePyDef.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1] + "()", "func"
+		}
+		if m := reClassDecl.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1], "class"
+		}
+	case ".rs":
+		if m := reRustFn.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1] + "()", "func"
+		}
+		if m := reRustType.FindStringSubmatch(trimmed); len(m) == 2 {
+			return m[1], "type"
+		}
+	case ".md":
+		if m := reMdHeading.FindStringSubmatch(trimmed); len(m) == 2 {
+			return truncateInsightText(m[1], 48), "section"
+		}
+	case ".css", ".scss":
+		// Only match top-level (non-indented) selectors to avoid noise
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			if m := reCSSRule.FindStringSubmatch(trimmed); len(m) == 2 {
+				return m[1], "selector"
+			}
+		}
+	case ".html", ".htm":
+		if m := reHTMLSection.FindStringSubmatch(trimmed); len(m) == 2 {
+			return "#" + m[1], "section"
+		}
+	}
+	return "", ""
+}
+
+// extractChangedSymbols extracts real functions, types, classes, or sections added/modified/deleted in a file's hunks.
+func extractChangedSymbols(rel string, hunks []render.DiffHunk) []ChangedSymbol {
+	ext := strings.ToLower(filepath.Ext(rel))
+	type entry struct {
+		sym ChangedSymbol
+	}
+	byName := make(map[string]*entry)
+	var order []string
+
+	record := func(name, kind, action string, line int) {
+		if name == "" {
+			return
+		}
+		if existing, ok := byName[name]; ok {
+			// If a symbol was both deleted and added, it was modified in place
+			if (existing.sym.Action == "deleted" && action == "added") ||
+				(existing.sym.Action == "added" && action == "deleted") {
+				existing.sym.Action = "modified"
+				if line > 0 {
+					existing.sym.Line = line
+				}
+			}
+			return
+		}
+		byName[name] = &entry{sym: ChangedSymbol{Name: name, Kind: kind, Action: action, Line: line}}
+		order = append(order, name)
+	}
+
+	for _, h := range hunks {
+		hunkLine := 0
+		for _, r := range h.Rows {
+			if hunkLine == 0 && r.NewLine > 0 {
+				hunkLine = r.NewLine
+			}
+			if r.Type == "add" {
+				if name, kind := matchSymbolLine(ext, r.Text); name != "" {
+					record(name, kind, "added", r.NewLine)
+				}
+			} else if r.Type == "del" {
+				if name, kind := matchSymbolLine(ext, r.Text); name != "" {
+					ln := r.OldLine
+					if hunkLine > 0 {
+						ln = hunkLine
+					}
+					record(name, kind, "deleted", ln)
+				}
+			}
+		}
+
+		// Also capture enclosing symbol from git hunk section (@@ -a,b +c,d @@ func Foo)
+		if ctxText := strings.TrimSpace(h.Section); ctxText != "" {
+			if name, kind := matchSymbolLine(ext, ctxText); name != "" {
+				record(name, kind, "modified", hunkLine)
+			}
+		}
+	}
+
+	out := make([]ChangedSymbol, 0, len(order))
+	for _, name := range order {
+		out = append(out, byName[name].sym)
+		if len(out) >= 16 {
+			break
+		}
+	}
+	return out
+}
+
+func reviewCommitList(root, baseRef, headRef string) []ReviewCommitInfo {
+	if !gitAvailable(root) {
+		return nil
+	}
+	revRange := ""
+	if baseRef != "" && headRef != "" && headRef != "working-tree" {
+		revRange = baseRef + ".." + headRef
+	} else {
+		revRange = "-n 5"
+	}
+	args := []string{"-C", root, "log", "--format=%h%x00%s", "-n", "10"}
+	if revRange != "-n 5" {
+		args = append(args, revRange)
+	} else {
+		args = []string{"-C", root, "log", "--format=%h%x00%s", "-n", "5"}
+	}
+	out, err := exec.Command("git", args...).Output()
+	if err != nil {
+		return nil
+	}
+	var commits []ReviewCommitInfo
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\x00", 2)
+		if len(parts) == 2 {
+			commits = append(commits, ReviewCommitInfo{SHA: parts[0], Subject: parts[1]})
+		}
+	}
+	return commits
+}
 
 func truncateInsightText(s string, max int) string {
 	s = strings.TrimSpace(s)
@@ -895,36 +1134,6 @@ func extractCodeUnderstanding(rel string, hunks []render.DiffHunk) *ReviewUnders
 		}
 	}
 
-	// If no function definition was caught, capture main contiguous block
-	if len(und.CoreLogic) == 0 && len(addedRows) > 0 {
-		firstLine := addedRows[0].row.NewLine
-		lastLine := addedRows[len(addedRows)-1].row.NewLine
-		snippet := truncateInsightText(strings.TrimSpace(addedRows[0].row.Text), 90)
-		und.CoreLogic = append(und.CoreLogic, CodeInsightItem{
-			Line:        firstLine,
-			EndLine:     lastLine,
-			Kind:        "core",
-			Text:        snippet,
-			Explanation: fmt.Sprintf("Primary modification block (Lines %d–%d)", firstLine, lastLine),
-		})
-	}
-
-	parts := []string{}
-	if len(und.FastReturns) > 0 {
-		parts = append(parts, fmt.Sprintf("%d fast return%s", len(und.FastReturns), pluralS(len(und.FastReturns))))
-	}
-	if len(und.EdgeCases) > 0 {
-		parts = append(parts, fmt.Sprintf("%d edge case%s", len(und.EdgeCases), pluralS(len(und.EdgeCases))))
-	}
-	if len(und.CoreLogic) > 0 {
-		parts = append(parts, fmt.Sprintf("%d core change%s", len(und.CoreLogic), pluralS(len(und.CoreLogic))))
-	}
-	if len(parts) > 0 {
-		und.Summary = fmt.Sprintf("Surfaces %s across modified hunks.", strings.Join(parts, ", "))
-	} else {
-		und.Summary = fmt.Sprintf("Modified %d line%s in this file.", len(addedRows), pluralS(len(addedRows)))
-	}
-
 	return und
 }
 
@@ -940,11 +1149,14 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 	}
 
 	root := s.ix.Root()
+	diffBase := s.getDiffBase()
+	prHeadSHA := s.getPRHeadSHA()
 	var (
 		walkthroughFiles = []ReviewWalkthroughFile{}
-		baseRef          = s.diffBase
+		baseRef          = diffBase
 		headRef          = "working-tree"
-		isPR             = s.pr != nil && s.prHeadSHA != ""
+		isPR             = s.pr != nil && prHeadSHA != ""
+		isUnpushedRange  = false
 		totalAdditions   = 0
 		totalDeletions   = 0
 	)
@@ -956,8 +1168,8 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 	var targets []targetFile
 
 	if isPR {
-		baseRef = s.diffBase
-		headRef = s.prHeadSHA
+		baseRef = diffBase
+		headRef = prHeadSHA
 		for path, status := range s.ix.PRFiles() {
 			targets = append(targets, targetFile{path: path, status: status})
 		}
@@ -967,19 +1179,18 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 			targets = append(targets, targetFile{path: path, status: status})
 		}
 
-		// If working tree is clean, fallback to HEAD~1..HEAD so the reviewer has immediate diff to inspect
+		// If the working tree is clean, review unpushed commits ahead of the
+		// branch's upstream (@{u}..HEAD) when any exist. Otherwise leave empty.
 		if len(targets) == 0 && gitAvailable(root) {
-			if headOut, err := exec.Command("git", "-C", root, "rev-parse", "--verify", "HEAD").Output(); err == nil {
-				headSHA := strings.TrimSpace(string(headOut))
-				if cfList := gitCommitFiles(root, headSHA); len(cfList) > 0 {
-					baseRef = "HEAD~1"
-					if len(headSHA) > 7 {
-						headRef = headSHA[:7]
-					} else {
-						headRef = headSHA
-					}
-					for _, cf := range cfList {
-						targets = append(targets, targetFile{path: cf.Path, status: cf.Status})
+			if upstream := gitUpstreamRef(root); upstream != "" {
+				if ahead, _, hasUpstream := gitAheadBehind(root); hasUpstream && ahead > 0 {
+					if cfList := gitRangeFiles(root, upstream, "HEAD"); len(cfList) > 0 {
+						baseRef = upstream
+						headRef = "HEAD"
+						isUnpushedRange = true
+						for _, cf := range cfList {
+							targets = append(targets, targetFile{path: cf.Path, status: cf.Status})
+						}
 					}
 				}
 			}
@@ -993,12 +1204,12 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 	for _, target := range targets {
 		var diffText string
 		if isPR {
-			diffText = gitDiffBetween(root, target.path, s.diffBase, s.prHeadSHA)
+			diffText = gitDiffBetween(root, target.path, diffBase, prHeadSHA)
 			if diffText == "" {
-				diffText = gitDiffAgainst(root, target.path, s.diffBase)
+				diffText = gitDiffAgainst(root, target.path, diffBase)
 			}
-		} else if baseRef == "HEAD~1" {
-			diffText = gitDiffBetween(root, target.path, "HEAD~1", "HEAD")
+		} else if isUnpushedRange {
+			diffText = gitDiffBetween(root, target.path, baseRef, "HEAD")
 		} else {
 			diffText = gitDiffAgainst(root, target.path, baseRef)
 		}
@@ -1021,7 +1232,22 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 
 		totalAdditions += addCount
 		totalDeletions += delCount
+		symbols := extractChangedSymbols(target.path, hunks)
 		und := extractCodeUnderstanding(target.path, hunks)
+		if len(symbols) > 0 {
+			names := make([]string, 0, min(len(symbols), 4))
+			for _, sym := range symbols {
+				if len(names) < 4 {
+					names = append(names, sym.Name)
+				}
+			}
+			und.Summary = "Touches " + strings.Join(names, ", ")
+			if len(symbols) > 4 {
+				und.Summary += fmt.Sprintf(" (+%d more)", len(symbols)-4)
+			}
+		} else {
+			und.Summary = fmt.Sprintf("+%d / -%d lines", addCount, delCount)
+		}
 
 		walkthroughFiles = append(walkthroughFiles, ReviewWalkthroughFile{
 			Path:          target.path,
@@ -1030,8 +1256,19 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 			Deletions:     delCount,
 			Diff:          diffText,
 			Hunks:         hunks,
+			Symbols:       symbols,
 			Understanding: und,
 		})
+	}
+
+	commits := reviewCommitList(root, baseRef, headRef)
+	title := ""
+	if isPR && s.pr != nil {
+		s.pr.mu.Lock()
+		title = s.pr.meta.Title
+		s.pr.mu.Unlock()
+	} else if len(commits) > 0 {
+		title = commits[0].Subject
 	}
 
 	writeJSON(w, ReviewWalkthroughResponse{
@@ -1042,5 +1279,7 @@ func (s *Server) handleReviewWalkthrough(w http.ResponseWriter, r *http.Request)
 		BaseRef:        baseRef,
 		HeadRef:        headRef,
 		PRMode:         isPR,
+		Title:          title,
+		Commits:        commits,
 	})
 }

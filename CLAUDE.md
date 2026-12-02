@@ -22,5 +22,6 @@ reason pxi exists. Before you finish a feature:
 - Build with Bun: `bun scripts/build-web.js`. Keep top-level names in pxi's JS
   modules unique and no comment after an `import` line (the Node fallback bundler
   shares one scope).
-- Tests: `go test ./...`. Three upstream tests fail on macOS on unmodified px0 too
-  (TestPRReviewerChangesInIndex, TestGitStagedFilesStatAndDiff, TestDeletedFileHandling).
+- Tests: `go test ./...`. Four upstream tests fail on macOS on unmodified px0 too
+  (TestPRReviewerChangesInIndex, TestGitStagedFilesStatAndDiff, TestDeletedFileHandling,
+  TestReviewWalkthroughCleanRepoAndUnpushedRange), and so does `bun test`'s tips.json test.
