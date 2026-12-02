@@ -1,0 +1,31 @@
+README.md
+  s_40456b68e99c0f::t_7cb1e55d89ef9c 51-52,111-112
+docs/pxi/review.md
+  s_40456b68e99c0f::t_8d23732bea3bd5 26,28-40
+site/index.html
+  s_40456b68e99c0f::t_f891c2297724cd 20,57,99-113,116-132
+site/style.css
+  s_40456b68e99c0f::t_5fb808550546c6 94-95
+web/src/pxi-shell.js
+  s_40456b68e99c0f::t_1d57be00350e5a 263-266
+web/src/pxi-walkthrough.js
+  s_40456b68e99c0f::t_7c7c3845bee82f 19-21
+web/src/reviewflow.js
+  s_40456b68e99c0f::t_2d210194123379 9,177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "330d04b03ca6f6eadfe10440f0f1e547ac6d3dfc",
+  "prompts": {},
+  "sessions": {
+    "s_40456b68e99c0f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_40456b68e99c0f",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
