@@ -1,0 +1,19 @@
+README.md
+  s_1fd27006cdd817::t_cc275005ead37a 9-10,34-35,42,49-66,79-101,108-111,118-121,174-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f12fd1cc6c05d4416cb50a6ddb33ffabbdb7a963",
+  "prompts": {},
+  "sessions": {
+    "s_1fd27006cdd817": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_1fd27006cdd817",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
