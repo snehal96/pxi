@@ -8,6 +8,7 @@ import { syncDiffView } from './diff.js';
 import { triggerRefresh } from './gitstream.js';
 import { updateStatus } from './status.js';
 import { pxiEditRedirect } from './pxi-edit.js';
+import { edlInit, edlCall } from './pxi-edhl.js';
 
 export const editViewEl = $('#editview');
 export const editGutterEl = $('#editview-gutter');
@@ -111,6 +112,7 @@ function loadEditContent(d) {
   editTextarea.scrollTop = d.editScrollTop || 0;
   updateGutter();
   if (editGutterEl) editGutterEl.scrollTop = editTextarea.scrollTop;
+  edlCall('schedule'); // fork: pxi-edhl.js
 }
 
 // The textarea's line height follows the --lh setting, not LH.
@@ -430,4 +432,5 @@ export function initEditView() {
   btnEditMode?.addEventListener('click', () => enterEditMode());
   btnSaveFile?.addEventListener('click', () => saveActiveFile());
   btnCancelEdit?.addEventListener('click', () => exitEditMode());
+  edlInit(editTextarea, editLineTop); // fork: pxi-edhl.js
 }

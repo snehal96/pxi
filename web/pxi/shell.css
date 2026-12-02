@@ -574,3 +574,20 @@ body.pxi-view-search #side > :not(#srch-view) { display: none !important; }
 .srch-hover { position: absolute; right: 6px; display: flex; align-items: center; gap: 1px; padding: 0 2px; background: var(--bg3); border-radius: var(--r); z-index: 2; }
 #srch-view:not(.srch-replacing) .srch-hover-rep { display: none; }
 #srch-view .srch-head .mini + .mini { margin-left: 0; }
+
+/* Edit mode colours (pxi-edhl.js): coloured text under a see-through textarea. */
+#pxi-edhl {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  display: none; color: var(--fg);
+}
+#pxi-edhl.on { display: block; }
+#pxi-edhl .ehl-in {
+  padding: 0 8px; box-sizing: border-box; will-change: transform;
+  font: var(--fs)/var(--lh) var(--mono);
+  tab-size: var(--tab-size, 4); -moz-tab-size: var(--tab-size, 4);
+  white-space: pre;
+}
+body.word-wrap #pxi-edhl .ehl-in { white-space: pre-wrap; overflow-wrap: break-word; }
+#editview-textarea.pxi-hl { color: transparent; -webkit-text-fill-color: transparent; }
+/* Some themes have an opaque selection colour, which would hide the text under it. */
+#editview-textarea.pxi-hl::selection { background: color-mix(in srgb, var(--sel) 55%, transparent); }

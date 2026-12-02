@@ -35,6 +35,7 @@ func (s *Server) registerPxiGitRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/pxi/gitignore"), s.handlePxiGitignore)          // fork_gitignore.go
 	s.mux.HandleFunc(s.routePath("/api/pxi/search/exclude"), s.handlePxiSearchExclude) // fork_search.go
 	s.mux.HandleFunc(s.routePath("/api/pxi/search/replace"), s.handlePxiReplace)       // fork_replace.go
+	s.mux.HandleFunc(s.routePath("/api/pxi/edit/highlight"), s.handlePxiEditHighlight) // fork_edithl.go
 }
 
 // pxiGit runs git in the workspace with no terminal prompts, so a fetch that

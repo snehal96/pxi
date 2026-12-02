@@ -26,6 +26,7 @@ import { submitBatch } from './agent.js';
 import { reindexWorkspace } from './panels.js';
 import { enterEditMode, exitEditMode, saveActiveFile, editTextarea } from './editview.js';
 import { navigateToTips } from './tips.js';
+import { edlCall } from './pxi-edhl.js';
 
 /* Each entry lists alternative combos, written as for keyLabel in state.js so
    they show as ⌘/⌥/⇧ on a Mac and Ctrl/Alt/Shift elsewhere. Browsers keep
@@ -112,6 +113,7 @@ export function initShortcuts() {
   });
 
   addEventListener('keydown', e => {
+    if (e.target.id === 'editview-textarea' && edlCall('keydown', e, e.target)) return; // fork: pxi-edhl.js, VS Code editing keys
     const mod = e[MOD];
 
     if (e.key === 'Escape') {
