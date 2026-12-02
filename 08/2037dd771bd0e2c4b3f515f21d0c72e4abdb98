@@ -1,0 +1,21 @@
+web/pxi/claude.js
+  s_431f9c23ca4196::t_0aca8b3496b3d1 45-48,132-137,141-144,147-148,264,293,343-359,378-385,389,786
+web/src/pxi-claude.js
+  s_431f9c23ca4196::t_ff4db60b1fefcf 220,234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "082037dd771bd0e2c4b3f515f21d0c72e4abdb98",
+  "prompts": {},
+  "sessions": {
+    "s_431f9c23ca4196": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_431f9c23ca4196",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
