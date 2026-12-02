@@ -5,7 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let server = PxServer()
     private(set) var baseURL: URL?
     private var windows: [BrowserWindowController] = []
-    private enum Target { case folder(String), session(root: String, id: String) }
+    private enum Target { case folder(String), session(roots: [String], id: String) }
     private var pendingTargets: [Target] = []
     private var startError: String?
 
@@ -125,43 +125,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let wc = (i == 0 ? frontController : nil) ?? newWindow()
                 wc.openTarget(path) // queued by the window until its page has loaded
                 wc.window?.makeKeyAndOrderFront(nil)
-            case .session(let root, let id):
-                (frontController ?? newWindow()).openSession(root: root, id: id)
+            case .session(let roots, let id):
+                (frontController ?? newWindow()).openSession(roots: roots, id: id)
             }
         }
     }
 
-    // MARK: - pxi://session?id=<Claude Code session id> (the pxi plugin for Claude Code)
+    // MARK: - pxi://session?id=<Claude Code session id>&repo=<n>... (the pxi plugin for Claude Code)
 
-    /// The link names only a session; the folder comes from the record the
-    /// plugin's SessionStart hook wrote (fork_session.go). A web page can send
-    /// pxi a link, but it cannot write that record, so it cannot make pxi open
-    /// a folder of its choosing.
+    /// The link names only a session and indexes into its record; the folders
+    /// come from the record the plugin's hooks wrote (fork_session.go). A web
+    /// page can send pxi a link, but it cannot write that record, so it cannot
+    /// make pxi open a folder of its choosing.
     private func sessionTarget(_ url: URL) -> Target? {
-        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "id" }?.value ?? ""
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let id = items.first { $0.name == "id" }?.value ?? ""
         let idOK = id.range(of: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", options: .regularExpression) != nil
-        var root = ""
+        var repos: [String] = []
         if url.host == "session", idOK {
             let file = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent(".pxi/claude-sessions/\(id).json")
             if let data = try? Data(contentsOf: file),
                let rec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                rec["id"] as? String == id {
-                root = rec["root"] as? String ?? ""
+                repos = (rec["repos"] as? [[String: Any]] ?? []).map { $0["root"] as? String ?? "" }
+                if repos.isEmpty, let root = rec["root"] as? String { repos = [root] } // a record from before sessions spanned repositories
             }
         }
-        var isDir: ObjCBool = false
-        guard !root.isEmpty, FileManager.default.fileExists(atPath: root, isDirectory: &isDir), isDir.boolValue else {
+        // The repositories the link asks for (those with changes); all of them for a link without any.
+        let asked = items.filter { $0.name == "repo" }.compactMap { $0.value.flatMap(Int.init) }
+        var picked = asked.isEmpty ? repos : asked.filter { repos.indices.contains($0) }.map { repos[$0] }
+        picked = Array(picked.filter { root in
+            var isDir: ObjCBool = false
+            return root.hasPrefix("/") && FileManager.default.fileExists(atPath: root, isDirectory: &isDir) && isDir.boolValue
+        }.prefix(12))
+        guard !picked.isEmpty else {
             let a = NSAlert()
             a.messageText = "pxi cannot open this link"
             a.informativeText = idOK
-                ? "pxi has no record of that Claude session. Run /pxi:review from inside the session."
+                ? (repos.isEmpty ? "pxi has no record of that Claude session. Run /pxi:review from inside the session."
+                                 : "The folders that Claude session worked in are gone.")
                 : "\(url.absoluteString) is not a link pxi knows."
             a.runModal()
             return nil
         }
-        return .session(root: root, id: id)
+        return .session(roots: picked, id: id)
     }
 
     @objc func openFolder(_ sender: Any?) {

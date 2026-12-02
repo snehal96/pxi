@@ -297,16 +297,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     /// Opens a folder (or PR URL) as a pxi workspace in this window, through the
     /// workbench's own API so it lands in Recent like any other. Waits until a
     /// pxi page has finished loading: the request needs the page's origin.
-    private enum Pending { case folder(String), session(root: String, id: String) }
+    private enum Pending { case folder(String), session(roots: [String], id: String) }
     private var pendingTargets: [Pending] = []
     private var sessionAfterLoad: String?
 
     func openTarget(_ target: String) { queue(.folder(target)) }
 
-    /// A Claude Code session's changes (pxi://session links, fork_session.go):
-    /// shown in the window that already has the session's folder open, else in
-    /// this one if it is on the workbench, else in a new window.
-    func openSession(root: String, id: String) { queue(.session(root: root, id: id)) }
+    /// A Claude Code session's changes (pxi://session links, fork_session.go),
+    /// one workspace per repository the session changed: each in the window
+    /// that already has it open, else the first in this window if it is on the
+    /// workbench (or a new window) and the others as tabs of that window.
+    func openSession(roots: [String], id: String) { queue(.session(roots: roots, id: id)) }
 
     private func queue(_ p: Pending) {
         guard let url = webView.url, app?.isPx0(url) == true, !webView.isLoading else {
@@ -330,16 +331,36 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         switch p {
         case .folder(let target):
             resolve(target) { [weak self] url in self?.load(url) }
-        case .session(let root, let id):
-            resolve(root) { [weak self] url in
+        case .session(let roots, let id):
+            resolveAll(roots, []) { [weak self] urls in
                 guard let self, let app = self.app else { return }
-                let showing = app.allControllers.first { $0.shows(url) }
                 let home = { (u: URL?) in u.map { $0.path.isEmpty ? "/" : $0.path } }
-                let onHome = home(self.webView.url) == home(app.baseURL)
-                let wc = showing ?? (onHome ? self : app.newWindow())
-                wc.showSession(id, at: url)
+                var onHome = home(self.webView.url) == home(app.baseURL)
+                var anchor: NSWindow?
+                for url in urls {
+                    let wc: BrowserWindowController
+                    if let showing = app.allControllers.first(where: { $0.shows(url) }) {
+                        wc = showing
+                    } else if onHome {
+                        wc = self
+                        onHome = false
+                    } else {
+                        wc = app.newWindow(tabbedWith: anchor)
+                    }
+                    if anchor == nil { anchor = wc.window }
+                    wc.showSession(id, at: url)
+                }
+                anchor?.makeKeyAndOrderFront(nil) // the first repository's tab in front
             }
         }
+    }
+
+    /// Workspace URLs for folders, in order; a folder that fails is reported and skipped.
+    private func resolveAll(_ targets: [String], _ done: [URL], then finish: @escaping ([URL]) -> Void) {
+        guard let first = targets.first else { return finish(done) }
+        let rest = Array(targets.dropFirst())
+        resolve(first, then: { [weak self] url in self?.resolveAll(rest, done + [url], then: finish) },
+                failed: { [weak self] in self?.resolveAll(rest, done, then: finish) })
     }
 
     /// Whether this window shows the workspace at url (a page anywhere under it).
@@ -401,7 +422,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     }
 
     /// The workspace URL for a folder or PR URL; reports failures itself.
-    private func resolve(_ target: String, then done: @escaping (URL) -> Void) {
+    private func resolve(_ target: String, then done: @escaping (URL) -> Void, failed: (() -> Void)? = nil) {
         let js = """
         const r = await fetch(new URL('/api/wb/open', location.origin), {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target})
@@ -432,6 +453,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
                 a.messageText = "Could not open \(target)"
                 a.informativeText = message
                 self.present(a) { _ in }
+                failed?()
             }
         }
     }

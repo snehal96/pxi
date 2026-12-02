@@ -1,10 +1,18 @@
 {
-  "description": "Snapshot the working tree when a session starts, so /pxi:review can show what the session changed.",
+  "description": "Snapshot each git repository a session works in (at the start, and before its first edit in any other one), so /pxi:review can show what the session changed.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" start", "timeout": 30 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" touch", "timeout": 30 }
         ]
       }
     ]

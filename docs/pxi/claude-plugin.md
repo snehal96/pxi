@@ -2,7 +2,8 @@
 
 The pxi plugin for Claude Code adds one command, `/pxi:review`. Run it inside any
 Claude Code session and pxi opens what **that session** changed: a diff of every file
-it edited since it started, committed or not, one file after another.
+it edited since it started, committed or not, one file after another. A session that
+works in several repositories gets one window tab per repository it changed.
 
 It works in Claude Code in a terminal and in the Code tab of the Claude desktop app.
 
@@ -33,22 +34,38 @@ Type `/pxi:review` in the session. pxi opens (or comes to the front) with:
 
 Run `/pxi:review` again to refresh the view after the session has changed more.
 
+### Sessions that work in several repositories
+
+One window opens, with a native window tab per repository that has changes from the
+session; repositories it only read are left out. The reply in Claude Code lists each
+one with its file count. Each tab shows the changes since the session first reached
+that repository: since the start for the folder it started in, since just before its
+first edit for any other.
+
+Two things it cannot show:
+
+- Files changed only by shell commands in a repository the session never edited with
+  its file tools: pxi never learns that repository was involved.
+- Files outside any git repository: there is nothing to diff against. The reply lists
+  them instead.
+
 ## How it works
 
 | Step | What happens |
 |---|---|
 | Session starts | The plugin's SessionStart hook runs `pxi --claude-session start`. It snapshots the working tree as a git tree object (the same way as the review checkpoint: a throwaway copy of the index, your staging untouched) and writes `~/.pxi/claude-sessions/<session id>.json`. |
-| `/pxi:review` | Runs `pxi --claude-session open <session id>`, which opens the link `pxi://session?id=<session id>`. |
-| pxi | Reads the record to find the folder, opens it, and diffs the start snapshot against the working tree now, limited to the files the session's Edit and Write tools touched (read from its transcript, subagents included). |
+| Before each edit | A PreToolUse hook on Edit, MultiEdit, Write and NotebookEdit runs `pxi --claude-session touch`. The first time the session is about to edit a file in a repository it has no snapshot of, that repository is snapshotted and added to the record. Every later edit there is one `git rev-parse` and nothing else. |
+| `/pxi:review` | Runs `pxi --claude-session open <session id>`. It works out which recorded repositories have changes and opens the link `pxi://session?id=<session id>&repo=<n>…` for those. |
+| pxi | Reads the record to find each folder, opens it in a window tab, and diffs its snapshot against the working tree now, limited to the files the session's Edit and Write tools touched (read from its transcript, subagents included). |
 
 ## Privacy and safety
 
-- Nothing leaves your Mac. The record holds the folder, the snapshot hash, the time
+- Nothing leaves your Mac. The record holds each folder, its snapshot hash, the time
   and the transcript's path.
-- A `pxi://` link carries only a session id. pxi opens a folder only if a session
-  record for that id exists, and only the hook writes those, so a web page cannot make
-  pxi open a folder of its choosing.
+- A `pxi://` link carries only a session id and positions in its record. pxi opens a
+  folder only if a session record for that id lists it, and only the hooks write
+  those, so a web page cannot make pxi open a folder of its choosing.
 - The snapshot is an unreferenced git object: no branches, refs or commits are added
   to your repository, and git's own garbage collection removes it after its usual
   grace period (two weeks by default). Records are capped at the newest 300.
-- Without pxi installed the hook does nothing, and `/pxi:review` says how to install it.
+- Without pxi installed the hooks do nothing, and `/pxi:review` says how to install it.

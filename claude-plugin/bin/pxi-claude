@@ -1,14 +1,14 @@
 #!/bin/sh
 # Runs pxi's `--claude-session` command (fork_session.go) with the pxi that is
 # installed: the Mac app first, then a `pxi` on PATH. Never fails the session:
-# without pxi, `start` does nothing and `open` says how to install it.
+# without pxi, the hooks (`start`, `touch`) do nothing and `open` says how to install it.
 for p in "$PXI_BIN" \
   /Applications/pxi.app/Contents/Resources/pxi \
   "$HOME/Applications/pxi.app/Contents/Resources/pxi" \
   "$(command -v pxi 2>/dev/null)"; do
   if [ -n "$p" ] && [ -x "$p" ]; then
-    if [ "$1" = start ]; then
-      "$p" --claude-session start 2>/dev/null
+    if [ "$1" = start ] || [ "$1" = touch ]; then
+      "$p" --claude-session "$1" >/dev/null 2>&1
       exit 0
     fi
     "$p" --claude-session "$@" 2>/dev/null && exit 0
@@ -16,5 +16,5 @@ for p in "$PXI_BIN" \
     exit 0
   fi
 done
-[ "$1" = start ] || echo "pxi is not installed. Install the Mac app: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
+[ "$1" = start ] || [ "$1" = touch ] || echo "pxi is not installed. Install the Mac app: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
 exit 0

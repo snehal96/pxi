@@ -1,6 +1,6 @@
 {
   "name": "pxi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Review this session's changes in pxi: /pxi:review opens a diff of every file the session changed since it started.",
   "author": {
     "name": "Snehal Maheshwari",

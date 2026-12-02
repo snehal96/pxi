@@ -26,7 +26,7 @@ window.pxiSession = async function (id) {
     return e.message || String(e);
   }
   const at = new Date(j.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const since = j.since === 'head' ? 'since the last commit' : 'since ' + at;
+  const since = j.since === 'head' ? 'since the last commit' : j.since === 'edit' ? 'since its first edit here, ' + at : 'since ' + at;
   const others = j.others ? '. ' + j.others + (j.others === 1 ? ' other file' : ' other files') +
     ' changed too, not by this session\'s edits' : '';
   if (!j.files.length) {
