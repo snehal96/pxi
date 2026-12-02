@@ -1,0 +1,51 @@
+.claude-plugin/marketplace.json
+  s_297203b4659256::t_66d3281450b798 1-15
+README.md
+  s_297203b4659256::t_a358f82bedb1e0 49-52,111
+claude-plugin/.claude-plugin/plugin.json
+  s_297203b4659256::t_a5bde730bc86f7 1-12
+claude-plugin/bin/pxi-claude
+  s_297203b4659256::t_df713d7c0f43af 1-20
+claude-plugin/hooks/hooks.json
+  s_297203b4659256::t_444e58bbdacf43 1-12
+claude-plugin/skills/review/SKILL.md
+  s_297203b4659256::t_357243ae9d0bea 1-10
+docs/pxi/README.md
+  s_297203b4659256::t_6222c7c1a0bbc8 14
+docs/pxi/claude-plugin.md
+  s_297203b4659256::t_af1b28fa15e895 1-54
+fork_git.go
+  s_297203b4659256::t_1d8bfcd4f2f07c 39
+fork_session.go
+  s_297203b4659256::t_9ecb740c14ffaa 1-341
+fork_session_test.go
+  s_297203b4659256::t_2e036f52a2124b 1-81
+macos/Info.plist
+  s_297203b4659256::t_45d0697193304a 24-32
+macos/Sources/AppDelegate.swift
+  s_297203b4659256::t_7c04157a4c69b6 8-9,108-114,123-152,154-164,270
+macos/Sources/BrowserWindow.swift
+  s_297203b4659256::t_68e9920b9c94f9 300-302,304-311,313,316,320-322,326-400,403-404,421
+main.go
+  s_297203b4659256::t_d84679288d568e 65-67
+web/pxi/session.js
+  s_297203b4659256::t_2da6667aa86f87 1-50
+web/src/pxi-native.js
+  s_297203b4659256::t_692f659a4130e8 6-8,23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f6edac56552f2ae2f4321ef957b99a0167039e4",
+  "prompts": {},
+  "sessions": {
+    "s_297203b4659256": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_297203b4659256",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
