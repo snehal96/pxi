@@ -91,6 +91,8 @@ main > section, .stages { margin-top: var(--section-gap-s); }
 .budget-text { display: flex; flex-direction: column; gap: var(--space-md); }
 .budget h2 { font-size: var(--text-section); }
 .budget-text p { color: var(--color-ink-2); max-width: 34ch; }
+.stage-text code, .ledger code { font: 400 0.92em/1.5 var(--font-outlier); overflow-wrap: anywhere; }
+.ledger-note { caption-side: bottom; text-align: left; padding-top: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); }
 
 .close { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: var(--space-2xl); align-items: center; padding-block: var(--space-2xl); }
 .close-text { display: flex; flex-direction: column; gap: var(--space-lg); }

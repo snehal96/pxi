@@ -260,6 +260,10 @@ export function initShell() {
   initRightBar();
   const modeBtn = $('#btn-mode-review');
   if (modeBtn) new MutationObserver(markActive).observe(modeBtn, { attributes: true, attributeFilter: ['class'] });
+  // px0 offers Review only when there is something to review; so does the bar.
+  const modeSwitch = $('#mode-switch');
+  const syncReviewItem = () => { const b = abBar.querySelector('[data-ab="review"]'); if (b) b.hidden = !!modeSwitch?.hidden; };
+  if (modeSwitch) { new MutationObserver(syncReviewItem).observe(modeSwitch, { attributes: true, attributeFilter: ['hidden'] }); syncReviewItem(); }
 
   initWorktrees(side, (count, overlaps) => {
     setBadge('worktrees', overlaps ? String(overlaps) : (count ? String(count) : ''), overlaps > 0);

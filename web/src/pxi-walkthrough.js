@@ -16,6 +16,9 @@ export function pxiWalkthroughParams() {
   return pxwTarget ? { wt: pxwTarget } : undefined;
 }
 
+/** Whether Review shows a worktree's changes (it stays open when the folder itself has none). */
+export const pxiWorktreeReviewing = () => !!pxwTarget;
+
 /** Opens the review screen's walkthrough on one worktree's changes. */
 export function openWorktreeWalkthrough(name) {
   pxwTarget = name;

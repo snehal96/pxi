@@ -6,6 +6,7 @@ import { layout } from './renderer.js';
 import { thrMd } from './thread.js';
 import { onStream, setStreamTopic, watchThread } from './stream.js';
 import { initReviewWalkthrough, loadReviewWalkthrough, setWalkthroughHooks, refreshOverviewAuditCards } from './reviewwalkthrough.js';
+import { pxiWorktreeReviewing } from './pxi-walkthrough.js';
 
 let currentMode = 'code'; // 'code' | 'review'
 let auditDrawerOpen = false;
@@ -173,7 +174,7 @@ export function updateReviewModeVisibility() {
     lastJumpContext = null;
     const returnPill = $('#review-return-pill');
     if (returnPill) returnPill.hidden = true;
-    if (currentMode === 'review') {
+    if (currentMode === 'review' && !pxiWorktreeReviewing()) { // fork: pxi-walkthrough.js, a worktree's review needs no changes here
       setMode('code');
     }
   }

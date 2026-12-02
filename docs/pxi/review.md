@@ -23,11 +23,21 @@ change that was committed stays marked. pxi stores one git snapshot of your work
 tree (including untracked files, excluding ignored ones) and never touches your
 staging area or branch. The checkpoint lasts until pxi restarts.
 
-## Walkthrough
+## Review mode
 
-**AI Review** (left activity bar) runs your agent through review stages and shows a
-walkthrough: what the change does, file by file, with the definitions and removed
-checks that matter. ⚡ on a worktree card does the same for that worktree.
+**AI Review** (left activity bar, `⌘⇧V`) opens Review mode. It appears when there is
+something to review: uncommitted changes, commits not pushed yet, or a pull request.
+
+- **Overview:** the commits in range, file and line counts, and the symbols the change
+  added, changed or removed.
+- **Chapters:** the change split into reading order (logic, UI, tests), each with its
+  files. Lock files and generated files go in a separate Housekeeping list.
+- **Views:** Guided (the chapters in order), Risk (riskiest files first) and Files
+  (every file), with unified or split diffs (`v`).
+- **AI Audit:** runs your agent through review stages and shows what each stage found.
+
+⚡ on a worktree card opens Review mode on that worktree's changes, even when the folder
+you have open has none of its own.
 
 ## Review → agent
 

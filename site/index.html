@@ -17,7 +17,7 @@
 <body>
 
 <header class="masthead" id="top">
-  <p class="banner container"><a href="https://github.com/snehal96/pxi/blob/master/docs/pxi/remote-ssh.md">New: read files on another machine over SSH</a></p>
+  <p class="banner container"><a href="https://github.com/snehal96/pxi/blob/master/docs/pxi/claude-plugin.md">New: /pxi:review opens one Claude Code session’s changes in pxi</a></p>
   <nav class="bar container" aria-label="Main">
     <a class="wordmark" href="#top"><img src="img/icon.svg" alt="" width="26" height="26">pxi</a>
     <div class="bar-links">
@@ -54,6 +54,7 @@
         <tr><th scope="row">Chip</th><td>Apple silicon or Intel, one universal app</td></tr>
         <tr><th scope="row">Download</th><td class="num">14 MB</td></tr>
         <tr><th scope="row">Agents</th><td>Claude Code on your own subscription; no API key</td></tr>
+        <tr><th scope="row">Plugin</th><td>Optional, for <code>/pxi:review</code> in Claude Code</td></tr>
         <tr class="is-signal"><th scope="row">Memory</th><td>Never more than px0, the engine it is built on</td></tr>
       </tbody>
     </table>
@@ -95,7 +96,39 @@
 <span class="you">Refunded orders can't be cancelled either.</span></code></pre>
       </div>
     </li>
+
+    <li class="stage stage--code" aria-labelledby="s4">
+      <div class="stage-text">
+        <h2 id="s4"><span class="n">4.</span> Review one session.</h2>
+        <p>Type <code>/pxi:review</code> in Claude Code. pxi opens what that session changed, one window tab per repository it worked in.</p>
+        <p class="terms"><a href="https://github.com/snehal96/pxi/blob/master/docs/pxi/claude-plugin.md">Install the plugin</a> with <code>/plugin install pxi --marketplace snehal96/pxi</code></p>
+      </div>
+      <div class="graphite cut-dark" role="figure" aria-label="Claude Code's reply to /pxi:review for a session that changed two repositories">
+        <div class="pane-head"><span>Claude Code</span><span>/pxi:review</span></div>
+<pre><code><span class="you">&gt; /pxi:review</span>
+Opened this session's changes in pxi, one window tab per repository (2):
+- shop-api: 3 files changed since the session started
+- shop-web: 2 files changed since its first edit there</code></pre>
+      </div>
+    </li>
   </ol>
+
+  <section class="budget container" aria-labelledby="mem-head">
+    <div class="budget-text">
+      <h2 id="mem-head">Light enough to leave open</h2>
+      <p>Memory with the same repository open, idle, every process of each app added up.</p>
+    </div>
+    <table class="ledger ledger--wide">
+      <thead><tr><th scope="col">App</th><th scope="col">Memory</th></tr></thead>
+      <tbody>
+        <tr class="is-signal"><th scope="row">pxi 0.1.21</th><td class="num">about 160 MB</td></tr>
+        <tr><th scope="row">VS Code 1.148, no extensions</th><td class="num">about 955 MB</td></tr>
+        <tr><th scope="row">VS Code 1.148, 8 extensions</th><td class="num">about 1.2 GB</td></tr>
+        <tr><th scope="row">IntelliJ IDEA 2026.3</th><td class="num">about 2.6 GB</td></tr>
+      </tbody>
+      <caption class="ledger-note">Measured on an M4 Pro MacBook, macOS 26.6, opening pxi’s own repository (310 files) and waiting until each app settled.</caption>
+    </table>
+  </section>
 
   <section class="budget container" aria-labelledby="budget-head">
     <div class="budget-text">
