@@ -1,0 +1,33 @@
+fork_edithl.go
+  s_c1d5344074451a::t_e032a2d38d0ef3 1-53
+fork_edithl_test.go
+  s_c1d5344074451a::t_0002347d93156e 1-38
+fork_git.go
+  s_c1d5344074451a::t_9a50180387cece 38
+web/pxi/edit.js
+  s_c1d5344074451a::t_31c2e4f19955ba 1-382
+web/pxi/shell.css
+  s_c1d5344074451a::t_92eb56065c757a 577-593
+web/src/editview.js
+  s_c1d5344074451a::t_c62fc0a30b002e 11,115,435
+web/src/pxi-edhl.js
+  s_c1d5344074451a::t_6389f7222b5cea 1-23
+web/src/shortcuts.js
+  s_c1d5344074451a::t_bd01f2182a3d78 29,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cedac2526bcf813854d834ed1d617a5ed2453b25",
+  "prompts": {},
+  "sessions": {
+    "s_c1d5344074451a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_c1d5344074451a",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
