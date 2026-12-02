@@ -5,7 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let server = PxServer()
     private(set) var baseURL: URL?
     private var windows: [BrowserWindowController] = []
-    private var pendingTargets: [String] = []
+    private enum Target { case folder(String), session(root: String, id: String) }
+    private var pendingTargets: [Target] = []
     private var startError: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -104,7 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Opening folders: File > Open, Finder "Open With", dropping on the Dock icon, `open -a pxi <dir>`
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        pendingTargets += urls.map(\.path)
+        for url in urls {
+            if url.scheme == "pxi" {
+                if let t = sessionTarget(url) { pendingTargets.append(t) }
+            } else if url.isFileURL {
+                pendingTargets.append(.folder(url.path))
+            }
+        }
         flushTargets()
     }
 
@@ -113,10 +120,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let targets = pendingTargets
         pendingTargets = []
         for (i, t) in targets.enumerated() {
-            let wc = (i == 0 ? frontController : nil) ?? newWindow()
-            wc.openTarget(t) // queued by the window until its page has loaded
-            wc.window?.makeKeyAndOrderFront(nil)
+            switch t {
+            case .folder(let path):
+                let wc = (i == 0 ? frontController : nil) ?? newWindow()
+                wc.openTarget(path) // queued by the window until its page has loaded
+                wc.window?.makeKeyAndOrderFront(nil)
+            case .session(let root, let id):
+                (frontController ?? newWindow()).openSession(root: root, id: id)
+            }
         }
+    }
+
+    // MARK: - pxi://session?id=<Claude Code session id> (the pxi plugin for Claude Code)
+
+    /// The link names only a session; the folder comes from the record the
+    /// plugin's SessionStart hook wrote (fork_session.go). A web page can send
+    /// pxi a link, but it cannot write that record, so it cannot make pxi open
+    /// a folder of its choosing.
+    private func sessionTarget(_ url: URL) -> Target? {
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "id" }?.value ?? ""
+        let idOK = id.range(of: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", options: .regularExpression) != nil
+        var root = ""
+        if url.host == "session", idOK {
+            let file = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".pxi/claude-sessions/\(id).json")
+            if let data = try? Data(contentsOf: file),
+               let rec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               rec["id"] as? String == id {
+                root = rec["root"] as? String ?? ""
+            }
+        }
+        var isDir: ObjCBool = false
+        guard !root.isEmpty, FileManager.default.fileExists(atPath: root, isDirectory: &isDir), isDir.boolValue else {
+            let a = NSAlert()
+            a.messageText = "pxi cannot open this link"
+            a.informativeText = idOK
+                ? "pxi has no record of that Claude session. Run /pxi:review from inside the session."
+                : "\(url.absoluteString) is not a link pxi knows."
+            a.runModal()
+            return nil
+        }
+        return .session(root: root, id: id)
     }
 
     @objc func openFolder(_ sender: Any?) {
@@ -222,3 +267,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
+

@@ -21,6 +21,15 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key><true/>
 	</dict>
+	<!-- pxi://session?id=<id>: a Claude Code session's changes (claude-plugin/, fork_session.go). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>dev.snehal96.pxi.session</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>pxi</string></array>
+		</dict>
+	</array>
 	<!-- Folders can be dropped on the Dock icon or opened with `open -a pxi <dir>`. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

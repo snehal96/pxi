@@ -1,0 +1,15 @@
+{
+  "name": "pxi",
+  "description": "pxi, the review IDE for parallel coding agents, for Claude Code.",
+  "owner": {
+    "name": "pxi",
+    "url": "https://github.com/snehal96/pxi"
+  },
+  "plugins": [
+    {
+      "name": "pxi",
+      "source": "./claude-plugin",
+      "description": "Review a Claude Code session's changes in pxi, the review IDE for parallel coding agents, with one command: /pxi:review."
+    }
+  ]
+}

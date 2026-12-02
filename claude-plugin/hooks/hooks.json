@@ -1,0 +1,12 @@
+{
+  "description": "Snapshot the working tree when a session starts, so /pxi:review can show what the session changed.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" start", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

@@ -3,7 +3,9 @@
 // and forward buttons walk px0's navigation history, its search box opens
 // quick open, and it takes the theme's colours. Only active inside the app;
 // adds no DOM.
-import { S } from './state.js';
+import { S, api } from './state.js';
+import { openFile } from './tabs.js';
+import { showToast } from './ui.js';
 import { go } from './history.js';
 import { openPalette } from './palette.js';
 import { openClaude } from './pxi-claude.js';
@@ -18,6 +20,8 @@ export function initNative() {
     commands: () => openPalette('command'),
     // A notification was clicked.
     openClaude: (session, where) => openClaude({ session, where }),
+    // For scripts the app loads on demand (web/pxi/session.js).
+    lib: { api, openFile, showToast },
   };
   const nativePost = () => {
     const cs = getComputedStyle(document.body);

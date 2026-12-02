@@ -11,6 +11,7 @@ documented in [../README.md](../README.md).
 | [Worktrees](worktrees.md) | Every worktree in one view, overlaps, new worktree with Claude, Ship, hide and delete |
 | [Reviewing agent changes](review.md) | Diffs, viewed files, review checkpoint, walkthrough, review → agent |
 | [Claude in pxi](claude.md) | Claude sessions, Threads with headless Claude, accounts, notifications |
+| [Review a Claude Code session](claude-plugin.md) | The Claude Code plugin: `/pxi:review` opens what one session changed |
 | [Remote (SSH)](remote-ssh.md) | Browse and read files on another machine |
 | [Shortcuts](shortcuts.md) | Every key pxi adds, and the main px0 ones |
 | [Memory budget](../../MAINTAINING.md) | Why pxi never uses more memory than px0, and how that is checked |

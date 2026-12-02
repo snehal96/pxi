@@ -62,6 +62,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "pxi %s - a code navigator\n\nusage:\n  pxi [flags]                      open the workbench\n  pxi [flags] <file or directory>\n  pxi [flags] <pr-url>\n\nflags:\n", version)
 		flag.PrintDefaults()
 	}
+	if pxiSessionCLI(os.Args[1:]) { // fork: fork_session.go
+		return
+	}
 	flag.Parse()
 	migrateSettingsFromPx0() // fork: fork_brand.go
 

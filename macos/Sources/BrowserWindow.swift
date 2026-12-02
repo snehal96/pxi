@@ -297,24 +297,111 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     /// Opens a folder (or PR URL) as a pxi workspace in this window, through the
     /// workbench's own API so it lands in Recent like any other. Waits until a
     /// pxi page has finished loading: the request needs the page's origin.
-    private var pendingTargets: [String] = []
+    private enum Pending { case folder(String), session(root: String, id: String) }
+    private var pendingTargets: [Pending] = []
+    private var sessionAfterLoad: String?
 
-    func openTarget(_ target: String) {
+    func openTarget(_ target: String) { queue(.folder(target)) }
+
+    /// A Claude Code session's changes (pxi://session links, fork_session.go):
+    /// shown in the window that already has the session's folder open, else in
+    /// this one if it is on the workbench, else in a new window.
+    func openSession(root: String, id: String) { queue(.session(root: root, id: id)) }
+
+    private func queue(_ p: Pending) {
         guard let url = webView.url, app?.isPx0(url) == true, !webView.isLoading else {
-            pendingTargets.append(target)
+            pendingTargets.append(p)
             return
         }
-        runOpen(target)
+        run(p)
     }
 
     private func flushPendingTargets() {
+        // Kept until the workspace page itself has run it: a workspace that is
+        // still starting shows a holding page first, which then reloads.
+        if let id = sessionAfterLoad { runSession(id) }
         guard !pendingTargets.isEmpty, let url = webView.url, app?.isPx0(url) == true else { return }
         let targets = pendingTargets
         pendingTargets = []
-        targets.forEach(runOpen)
+        targets.forEach(run)
     }
 
-    private func runOpen(_ target: String) {
+    private func run(_ p: Pending) {
+        switch p {
+        case .folder(let target):
+            resolve(target) { [weak self] url in self?.load(url) }
+        case .session(let root, let id):
+            resolve(root) { [weak self] url in
+                guard let self, let app = self.app else { return }
+                let showing = app.allControllers.first { $0.shows(url) }
+                let home = { (u: URL?) in u.map { $0.path.isEmpty ? "/" : $0.path } }
+                let onHome = home(self.webView.url) == home(app.baseURL)
+                let wc = showing ?? (onHome ? self : app.newWindow())
+                wc.showSession(id, at: url)
+            }
+        }
+    }
+
+    /// Whether this window shows the workspace at url (a page anywhere under it).
+    func shows(_ url: URL) -> Bool {
+        guard let p = webView.url?.path, url.path.count > 1 else { return false }
+        let base = url.path.hasSuffix("/") ? url.path : url.path + "/"
+        return p == url.path || p.hasPrefix(base)
+    }
+
+    private func showSession(_ id: String, at url: URL) {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if shows(url), !webView.isLoading {
+            runSession(id)
+        } else {
+            sessionAfterLoad = id
+            load(url)
+        }
+    }
+
+    /// Loads web/pxi/session.js on first use and asks it to open the session.
+    private func runSession(_ id: String) {
+        let js = """
+        if (!document.getElementById('tabs')) return null; // the workspace's holding page; it reloads when ready
+        // The page sets pxiNative once it has started (main.js, after loading the tree).
+        for (let i = 0; i < 100 && !(window.pxiNative && window.pxiNative.lib); i++) await new Promise(r => setTimeout(r, 100));
+        if (!window.pxiNative || !window.pxiNative.lib) return 'This window cannot show Claude sessions.';
+        if (!window.pxiSession) {
+          await new Promise((ok, no) => {
+            const s = document.createElement('script');
+            s.src = 'static/pxi/session.js';
+            s.onload = ok;
+            s.onerror = () => no(new Error('could not load static/pxi/session.js'));
+            document.head.append(s);
+          });
+        }
+        return await window.pxiSession(id);
+        """
+        webView.callAsyncJavaScript(js, arguments: ["id": id], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            var message: String?
+            switch result {
+            case .success(let v):
+                message = v as? String
+                if message == nil { return } // holding page: run again when the workspace loads
+                self.sessionAfterLoad = nil
+            case .failure(let e):
+                if self.sessionAfterLoad != nil { return } // the page navigated away mid-run; the next load retries
+                message = e.localizedDescription
+            }
+            self.snapshotForDebugging()
+            if let message, !message.isEmpty {
+                let a = NSAlert()
+                a.messageText = "Could not show the Claude session"
+                a.informativeText = message
+                self.present(a) { _ in }
+            }
+        }
+    }
+
+    /// The workspace URL for a folder or PR URL; reports failures itself.
+    private func resolve(_ target: String, then done: @escaping (URL) -> Void) {
         let js = """
         const r = await fetch(new URL('/api/wb/open', location.origin), {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target})
@@ -331,7 +418,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             case .success(let v):
                 let d = v as? [String: Any] ?? [:]
                 if let href = d["href"] as? String, let url = URL(string: href) {
-                    self.load(url)
+                    done(url)
                 } else if d["needClone"] as? Bool == true, let base = self.app?.baseURL {
                     self.load(base) // the workbench asks where the clone is
                 } else {

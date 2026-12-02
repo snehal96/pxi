@@ -46,6 +46,10 @@ Agents write code faster than anyone can read it. pxi is built for the reading:
   of your Claude accounts. Its edits show as diffs to accept or reject.
 - **Review → agent.** Quote lines from any file or diff into that worktree's Claude
   with your comment (`⌥K`).
+- **One command from Claude Code.** With the pxi plugin, `/pxi:review` in any Claude
+  Code session (terminal or the desktop app's Code tab) opens exactly what that
+  session changed. Install it in Claude Code with
+  `/plugin install pxi --marketplace snehal96/pxi` ([details](docs/pxi/claude-plugin.md)).
 - **Small enough to leave open.** A Swift window around one Go binary, no Electron
   and no JVM. pxi never uses more memory than px0, the engine it is built on; CI checks
   that on every commit.
@@ -104,7 +108,7 @@ matters when agents write the code: reading, navigating and judging it.
 |---|---|
 | **Worktrees** | All worktrees of a repo with their changes and overlaps; hide or delete stale ones; new worktree with Claude started on a task; **Ship** asks its Claude to commit, push and open a PR |
 | **Review** | Split and unified diffs, hunk staging, viewed files, review checkpoint, AI walkthrough of a change, pull requests from GitHub, GitLab, Gitea/Forgejo and Bitbucket |
-| **Claude** | Sessions per repo and worktree (`⌘Esc`), Threads with headless Claude on your subscription, one menu entry per logged-in Claude account, notifications and Dock badge when a session needs you |
+| **Claude** | Sessions per repo and worktree (`⌘Esc`), Threads with headless Claude on your subscription, one menu entry per logged-in Claude account, notifications and Dock badge when a session needs you; `/pxi:review` plugin for Claude Code |
 | **Source Control** | History, branches, stashes, remotes, tags, commit, push and pull; add files to `.gitignore` or ignore them on this Mac only |
 | **Search** | Quick Open with recent files first (`⌘P`); a VS Code-style Search view (`⌘⇧F`) with include and exclude globs, saved excludes and replace; gitignored files findable on demand |
 | **Navigation** | Symbols, go to definition, references and call hierarchy through language servers started on demand |
