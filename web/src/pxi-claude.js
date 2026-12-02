@@ -217,6 +217,7 @@ function clShow(quiet) {
       clMod.mount(clPane, clCtx);
       clStartWatch();
     }
+    clMod.resume?.();
     if (clPending) { clMod.open(clPending); clPending = null; }
     if (!quiet) clMod.focus?.();
   }).catch(err => {
@@ -230,6 +231,7 @@ function clHide() {
   document.body.classList.remove('pxi-claude-on');
   clTab?.classList.remove('active');
   if (clPane) clPane.hidden = true;
+  clMod?.pause?.();
 }
 
 function clClose() {

@@ -42,6 +42,10 @@
   let tools = new Map();   // tool_use id -> row element
   let asks = new Map();    // request id -> card element
   let stream = null, streamText = '';
+  let streamPending = '', streamRaf = 0; // streamed text not yet on screen
+  // A live session runs for days: only the newest rows stay on the page (the
+  // server keeps the same number of events for replay).
+  const LOG_MAX = 400;
   let mention = null;      // @-mention popup state
   let attach = true;       // send the editor context with the next message
 
@@ -125,12 +129,23 @@
     root.addEventListener('keydown', onPaneKey);
     placesLoad = loadAccounts();
     newSession('');
+    resume();
+  }
+
+  // The process list is read only while the panel is on screen.
+  function resume() {
+    if (!root || procTimer) return;
     procTimer = setInterval(loadProcs, 3000);
     loadProcs();
   }
+  function pause() {
+    clearInterval(procTimer);
+    procTimer = 0;
+  }
 
   function unmount() {
-    clearInterval(procTimer);
+    pause();
+    cancelAnimationFrame(streamRaf); streamRaf = 0; streamPending = '';
     closeStream();
     root?.replaceChildren();
     root = null; els = {}; tools.clear(); asks.clear(); places = []; cur = null; stream = null;
@@ -246,7 +261,7 @@
   }
 
   function resetLog() {
-    tools.clear(); asks.clear(); stream = null; streamText = '';
+    tools.clear(); asks.clear(); stream = null; streamText = ''; streamPending = '';
     els.log.replaceChildren();
   }
 
@@ -275,6 +290,7 @@
     if (cur.ide) els.log.append(h('<div class="cl-notice">This is <code>claude</code> running in a terminal and connected to pxi. The edits it proposes appear here to accept or reject (or answer in the terminal); it sees the file and selection open in pxi. Talk to it in the terminal.</div>'));
     for (const ev of hist) apply(ev, true);
     finishStream();
+    trimLog();
     listen();
     scrollEnd(true);
   }
@@ -324,7 +340,23 @@
         break;
       case 'idle': break;
     }
-    if (!history) { drawHead(); if (stick) scrollEnd(true); }
+    if (!history) { trimLog(); drawHead(); if (stick) scrollEnd(true); }
+  }
+
+  // Drops the oldest rows past LOG_MAX, never an unanswered question or the
+  // reply being streamed, and forgets the tool rows and cards it removed.
+  function trimLog() {
+    const log = els.log;
+    if (!log || log.childElementCount <= LOG_MAX) return;
+    let mark = log.firstElementChild?.classList.contains('cl-trimmed') ? log.firstElementChild : null;
+    if (!mark) { mark = h('<div class="cl-faint cl-trimmed">Earlier messages are not shown here.</div>'); log.prepend(mark); }
+    while (log.childElementCount > LOG_MAX + 1) {
+      const old = mark.nextElementSibling;
+      if (!old || old === stream || (old.classList.contains('cl-ask') && !old.dataset.done)) break;
+      old.remove();
+    }
+    for (const [k, el] of tools) if (!el.isConnected) tools.delete(k);
+    for (const [k, el] of asks) if (!el.isConnected) asks.delete(k);
   }
 
   function notice(html, warn) {
@@ -343,10 +375,18 @@
       streamText = '';
     }
     streamText += t;
-    stream.textContent = streamText;
+    // Only the new text is added, at most once a frame: rewriting the whole
+    // reply on every chunk is quadratic over a long answer.
+    streamPending += t;
+    if (!streamRaf) streamRaf = requestAnimationFrame(() => {
+      streamRaf = 0;
+      if (stream && streamPending) stream.append(streamPending);
+      streamPending = '';
+    });
   }
 
   function finishStream(final) {
+    streamPending = '';
     if (final !== undefined) {
       const el = stream || h('<div class="cl-text"></div>');
       if (!stream) els.log.append(el);
@@ -743,5 +783,5 @@
   }
 
   const current = () => cur?.session || '';
-  window.pxiClaudePanel = { mount, unmount, open, focus, runs, current };
+  window.pxiClaudePanel = { mount, unmount, open, focus, runs, current, pause, resume };
 })();
