@@ -6,8 +6,8 @@
 
 <p align="center">
   <b>The review IDE for parallel coding agents.</b><br>
-  Run several Claude Code sessions in their own git worktrees, and read, check and
-  ship what each one wrote from one fast native Mac window.
+  Run several Claude Code sessions in their own git worktrees, then read, check and
+  ship what each one wrote, from one fast native Mac window.
 </p>
 
 <p align="center">
@@ -31,23 +31,39 @@ curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | 
 ```
 
 Installs the latest pxi.app into `/Applications` and opens it (Apple silicon and
-Intel, macOS 13+). Run it again to update.
+Intel, macOS 13+). Run it again to update. Then open a repository with
+**File → Open Folder…** (`⌘O`).
 
 ## Why pxi
 
 Agents write code faster than anyone can read it. pxi is built for the reading:
 
 - **Every worktree in one window.** What each agent changed, which files more than one
-  of them touches (overlaps), and a walkthrough of each change before you open a file.
+  of them touches, and a walkthrough of each change before you open a file.
 - **Review checkpoint.** Mark "now"; every file an agent adds, edits or deletes after
   that gets a dot, committed or not.
 - **Claude inside.** Claude Code sessions in an editor tab, with your own login and any
   of your Claude accounts. Its edits show as diffs to accept or reject.
 - **Review → agent.** Quote lines from any file or diff into that worktree's Claude
   with your comment (`⌥K`).
-- **Fast and small.** A Swift window around one Go binary. No Electron. Opens huge
-  repositories instantly and never uses more memory than px0, the engine it is
-  built on (checked on every commit).
+- **Small enough to leave open.** A Swift window around one Go binary, no Electron
+  and no JVM. pxi never uses more memory than px0, the engine it is built on; CI checks
+  that on every commit.
+
+**Memory with the same repository open, idle:**
+
+| | Memory | vs pxi |
+|---|---:|---:|
+| **pxi** 0.1.21 | **~160 MB** | |
+| VS Code 1.148, no extensions | ~955 MB | 6× |
+| VS Code 1.148, 8 extensions | ~1.2 GB | 7.5× |
+| IntelliJ IDEA 2026.3 | ~2.6 GB | 16× |
+
+<sub>Measured on an M4 Pro MacBook (macOS 26.6), opening this repository (310 files)
+in each app and waiting until it settled. Each number is the macOS memory footprint
+added up over all of the app's processes: helpers, renderers, GPU and language
+servers, and for pxi its WebKit processes. Your numbers will differ with the
+repository and extensions; the gap will not close.</sub>
 
 <table>
   <tr>
@@ -60,20 +76,48 @@ Agents write code faster than anyone can read it. pxi is built for the reading:
   </tr>
 </table>
 
-## Features
+## Why an IDE, when the agent writes the code?
+
+More and more code is written from a terminal (Claude Code) or a chat window
+(Claude Desktop), and some people now argue you don't need an IDE at all. For
+*writing* code, they may be right. You still have to read what gets merged:
+
+- **You are accountable for what merges, not for what you typed.** A terminal
+  shows you a patch; it doesn't show you the file around it, who calls the function
+  that changed, or whether three agents just edited the same module.
+- **Parallel agents make review the bottleneck.** One session is easy to follow in a
+  terminal. Five sessions in five worktrees are not. pxi puts all of them, their
+  overlaps and what changed since you last looked into one window.
+- **Review should go back to the agent, not into your hands.** pxi's comments
+  (`⌥K`) and Threads send your feedback to the Claude that wrote the code, so you
+  read and direct instead of fixing by hand.
+- **An IDE you keep open has to be cheap.** If agents do the typing, the editor
+  sits next to the terminal all day. That only works if it costs ~160 MB, not
+  1–3 GB.
+
+pxi is not trying to bring the old IDE back. It is the part of an IDE that still
+matters when agents write the code: reading, navigating and judging it.
+
+## What you get
 
 | Area | What you get |
 |---|---|
 | **Worktrees** | All worktrees of a repo with their changes and overlaps; hide or delete stale ones; new worktree with Claude started on a task; **Ship** asks its Claude to commit, push and open a PR |
 | **Review** | Split and unified diffs, hunk staging, viewed files, review checkpoint, AI walkthrough of a change, pull requests from GitHub, GitLab, Gitea/Forgejo and Bitbucket |
 | **Claude** | Sessions per repo and worktree (`⌘Esc`), Threads with headless Claude on your subscription, one menu entry per logged-in Claude account, notifications and Dock badge when a session needs you |
-| **Source Control** | History, branches, stashes, remotes, tags, commit, push and pull |
-| **Navigation** | Quick Open with recent files first (`⌘P`), workspace search (`⌘⇧F`), symbols, language servers on demand, `.env` and local config files findable |
+| **Source Control** | History, branches, stashes, remotes, tags, commit, push and pull; add files to `.gitignore` or ignore them on this Mac only |
+| **Search** | Quick Open with recent files first (`⌘P`); a VS Code-style Search view (`⌘⇧F`) with include and exclude globs, saved excludes and replace; gitignored files findable on demand |
+| **Navigation** | Symbols, go to definition, references and call hierarchy through language servers started on demand |
+| **Small edits** | Syntax-coloured edit mode (`⌘E`) with VS Code's line keys: `⌘/` comment, `⌥↑↓` move, `⇧⌥↑↓` copy, `⇧⌘K` delete, `⌘]` / `⌘[` indent |
 | **Terminal & processes** | Shells in the repo or any worktree (`⌃\``); what each session started, with ports, CPU, memory and Stop |
 | **Remote (SSH)** | Browse and read files on another machine over your SSH keys, read-only; saved and reconnected automatically |
 | **Look** | VS Code-style layout, themes, follows macOS light/dark, explorer indent guides, HTML and Markdown preview |
 
 The full list, with shortcuts: [docs/pxi](docs/pxi/README.md).
+
+**Left out on purpose.** pxi is a review tool: agents write the code and you change
+it by hand only a little. So it has no multi-cursor editing, debugger or extension
+marketplace. Use your editor of choice for those; pxi will happily run next to it.
 
 ## Other ways to install
 
@@ -127,8 +171,8 @@ Threads can also use Codex, Gemini CLI, Cursor Agent and others.
 **How is it different from VS Code or Cursor?**
 They are editors that also show diffs. pxi starts from reviewing: every worktree's
 changes and their overlaps in one view, a checkpoint for what changed since you last
-looked, and review comments that go straight back to the agent that wrote the code. It
-is also much lighter: one Go binary in a Swift window, no Electron.
+looked, and review comments that go straight back to the agent that wrote the code.
+It also uses about a sixth of VS Code's memory (see [Why pxi](#why-pxi)).
 
 ## Security
 
