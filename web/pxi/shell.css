@@ -591,3 +591,12 @@ body.word-wrap #pxi-edhl .ehl-in { white-space: pre-wrap; overflow-wrap: break-w
 #editview-textarea.pxi-hl { color: transparent; -webkit-text-fill-color: transparent; }
 /* Some themes have an opaque selection colour, which would hide the text under it. */
 #editview-textarea.pxi-hl::selection { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+
+/* Reject… on a hunk (pxi-reject.js): also on worktree tabs, where px0's hunk buttons are hidden. */
+body.pxi-wt-tab .diff-hunk-btn.pxi-reject { display: inline-block !important; }
+.pxi-reject-form { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.pxi-reject-form input { flex: 1; min-width: 0; font: 12px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 3px 7px; }
+.pxi-reject-form input:focus-visible { outline: 1px solid var(--accent); border-color: var(--accent); }
+body.pxi-wt-tab .pxi-reject-form .diff-hunk-btn { display: inline-block !important; }
+.diff-hunk-head.pxi-rejected .diff-hunk-label { text-decoration: line-through; opacity: .6; }
+.pxi-rejected-tag { font: 10.5px var(--sans); color: var(--red, #f85149); padding: 1px 7px; }

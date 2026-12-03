@@ -49,6 +49,8 @@ cp "$TMP/pxi" "$APP/Contents/MacOS/pxi"
 cp "$TMP/pxi-server" "$APP/Contents/Resources/pxi"
 cp "$TMP/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/THIRD-PARTY-LICENSE-px0"
+# The Codex plugin and Gemini CLI extension, matched to this pxi (docs/pxi/agents.md).
+cp -R "$ROOT/agents" "$APP/Contents/Resources/agents"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" "$MAC/Info.plist" > "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP/Contents/Resources/pxi"
 codesign --force --sign - "$APP"

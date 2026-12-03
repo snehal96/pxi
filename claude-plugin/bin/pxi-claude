@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs pxi's `--claude-session` command (fork_session.go) with the pxi that is
 # installed: the Mac app first, then a `pxi` on PATH. Never fails the session:
-# without pxi, the hooks (`start`, `touch`) do nothing and `open` says how to install it.
+# without pxi, the hooks (`start`, `touch`, `feedback`) do nothing and `open` says how to install it.
 for p in "$PXI_BIN" \
   /Applications/pxi.app/Contents/Resources/pxi \
   "$HOME/Applications/pxi.app/Contents/Resources/pxi" \
@@ -11,10 +11,16 @@ for p in "$PXI_BIN" \
       "$p" --claude-session "$1" >/dev/null 2>&1
       exit 0
     fi
+    if [ "$1" = feedback ]; then
+      # Only pxi's JSON reaches Claude: an older pxi prints usage text instead.
+      out=$("$p" --claude-session feedback "$2" 2>/dev/null)
+      case "$out" in "{"*) printf '%s\n' "$out" ;; esac
+      exit 0
+    fi
     "$p" --claude-session "$@" 2>/dev/null && exit 0
     echo "pxi: this pxi is too old for /pxi:review. Update it: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
     exit 0
   fi
 done
-[ "$1" = start ] || [ "$1" = touch ] || echo "pxi is not installed. Install the Mac app: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
+[ "$1" = start ] || [ "$1" = touch ] || [ "$1" = feedback ] || echo "pxi is not installed. Install the Mac app: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
 exit 0

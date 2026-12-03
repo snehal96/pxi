@@ -3,8 +3,13 @@
 pxi is a soft fork of [px0](https://github.com/px0-ai/px0). This page lists what pxi
 has built on top of it, grouped by area. Newest work comes first in each group.
 
-## Claude Code
+## Claude Code, Codex and Gemini CLI
 
+- **Codex and Gemini CLI.** The same session review as `/pxi:review`: a Codex plugin
+  with a `pxi-review` skill, and a Gemini CLI extension with `/pxi:review`.
+- **Reject, with a reason.** **Reject…** on a hunk undoes it and hands the hunk and
+  your reason to the agent in that repository (Claude Code, Codex or Gemini CLI), when
+  it finishes its turn or with your next message.
 - **`/pxi:review` plugin.** One command inside a Claude Code session opens what that
   session changed, committed or not, as a diff in pxi.
 - **Across repositories.** A session that edits several repositories gets one window

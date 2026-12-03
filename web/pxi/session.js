@@ -1,4 +1,4 @@
-// web/pxi/session.js: a Claude Code session's changes, opened from the session
+// web/pxi/session.js: a coding agent session's changes (Claude Code, Codex, Gemini CLI), opened from the session
 // itself (the pxi plugin's /pxi:review runs `pxi --claude-session open`, which
 // opens a pxi:// link). The Mac app loads this script on the first such link
 // (macos/Sources/BrowserWindow.swift runSession), so pages that never show a
@@ -29,12 +29,13 @@ window.pxiSession = async function (id) {
   const since = j.since === 'head' ? 'since the last commit' : j.since === 'edit' ? 'since its first edit here, ' + at : 'since ' + at;
   const others = j.others ? '. ' + j.others + (j.others === 1 ? ' other file' : ' other files') +
     ' changed too, not by this session\'s edits' : '';
+  const who = (j.agent || 'Claude') + ' session';
   if (!j.files.length) {
-    showToast('Claude session', 'No changes ' + since + others);
+    showToast(who, 'No changes ' + since + others);
     return '';
   }
   const title = (j.title || 'session').length > 40 ? j.title.slice(0, 39) + '…' : (j.title || 'session');
-  const label = 'Claude: ' + title;
+  const label = (j.agent || 'Claude') + ': ' + title;
   const first = j.files.find(f => f.status !== 'D') || j.files[0];
   const open = () => openFile(first.path, { view: 'diff', ref: j.ref, base: j.base, turnFiles: j.files, turnLabel: label });
   await open();
@@ -43,7 +44,7 @@ window.pxiSession = async function (id) {
     await sesSleep(500);
     if (!sesShowing(j.ref)) await open();
   }
-  showToast('Claude session', j.files.length + (j.files.length === 1 ? ' file' : ' files') + ' changed ' + since +
+  showToast(who, j.files.length + (j.files.length === 1 ? ' file' : ' files') + ' changed ' + since +
     (j.truncated ? ' (first ' + j.files.length + ' shown)' : '') + '. ]f / [f step through them' + others);
   return '';
 };

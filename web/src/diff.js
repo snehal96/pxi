@@ -14,6 +14,7 @@ import { gotoDefinition } from './lsp.js';
 import { hoverAt } from './hover.js';
 import { pushHistory } from './history.js';
 import { COMMIT_STATUS, loadCommitFiles, cachedCommitFiles } from './commitfiles.js';
+import { pxiRejectButton } from './pxi-reject.js';
 
 export const diffview = $('#diffview');
 const diffContent = $('#diffcontent');
@@ -522,10 +523,11 @@ function hunkHeader(hunk, idx = 0, canActOnHunk = false) {
       el.append(btn);
     }
   }
+  pxiRejectButton(el, canActOnHunk); // fork: pxi-reject.js
   return el;
 }
 
-function serializeHunk(hunk) {
+export function serializeHunk(hunk) { // fork: exported for pxi-reject.js
   let oldCount = 0, newCount = 0;
   let oldStart = hunk.oldStart || 1;
   let newStart = hunk.newStart || 1;

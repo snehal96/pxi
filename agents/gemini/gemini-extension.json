@@ -1,0 +1,5 @@
+{
+  "name": "pxi",
+  "version": "0.3.0",
+  "description": "Review what a Gemini CLI session changed in pxi (/pxi:review), and get back the changes you reject there, with your reasons."
+}

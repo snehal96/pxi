@@ -5,9 +5,9 @@
 <h1 align="center">pxi</h1>
 
 <p align="center">
-  <b>The review IDE for parallel coding agents.</b><br>
-  Run several Claude Code sessions in their own git worktrees, then read, check and
-  ship what each one wrote, from one fast native Mac window.
+  <b>Your agents work in the terminal. Review their work in pxi.</b><br>
+  Keep your coding agents in the terminal. pxi shows what each session changed, where
+  agents collide, and sends your comments back, from one fast native Mac window.
 </p>
 
 <p align="center">
@@ -37,7 +37,8 @@ Intel, macOS 13+). Run it again to update. Then open a repository with
 
 ## Why pxi
 
-Agents write code faster than anyone can read it. pxi is built for the reading:
+Agents write code faster than anyone can read it. pxi is not another editor with an
+agent inside; it is the window you keep open next to your agents, built for the reading:
 
 - **Every worktree in one window.** What each agent changed, which files more than one
   of them touches, and a walkthrough of each change before you open a file.
@@ -45,13 +46,19 @@ Agents write code faster than anyone can read it. pxi is built for the reading:
   that gets a dot, committed or not.
 - **Claude inside.** Claude Code sessions in an editor tab, with your own login and any
   of your Claude accounts. Its edits show as diffs to accept or reject.
+- **Reject, with a reason.** **Reject…** on any hunk undoes it and hands the hunk and
+  your reason to the agent working in that repository: Claude Code, Codex or Gemini
+  CLI, when it finishes its turn or with your next message.
 - **Review → agent.** Quote lines from any file or diff into that worktree's Claude
   with your comment (`⌥K`).
-- **One command from Claude Code.** With the pxi plugin, `/pxi:review` in any Claude
-  Code session (terminal or the desktop app's Code tab) opens exactly what that
-  session changed. A session that worked in several repositories gets one window tab
-  per repository. Install it in Claude Code with
-  `/plugin install pxi --marketplace snehal96/pxi` ([details](docs/pxi/claude-plugin.md)).
+- **One command from your agent.** `/pxi:review` in Claude Code or Gemini CLI, or the
+  `pxi-review` skill in Codex, opens exactly what that session changed. A session
+  that worked in several repositories gets one window tab per repository. Install:
+  Claude Code `/plugin install pxi --marketplace snehal96/pxi`
+  ([details](docs/pxi/claude-plugin.md)); Codex `codex plugin marketplace add snehal96/pxi`
+  then `codex plugin add pxi@pxi`; Gemini CLI
+  `gemini extensions link /Applications/pxi.app/Contents/Resources/agents/gemini`
+  ([details](docs/pxi/agents.md)).
 - **Small enough to leave open.** A Swift window around one Go binary, no Electron
   and no JVM. pxi never uses more memory than px0, the engine it is built on; CI checks
   that on every commit.
@@ -109,8 +116,8 @@ matters when agents write the code: reading, navigating and judging it.
 | Area | What you get |
 |---|---|
 | **Worktrees** | All worktrees of a repo with their changes and overlaps; hide or delete stale ones; new worktree with Claude started on a task; **Ship** asks its Claude to commit, push and open a PR |
-| **Review** | Split and unified diffs, hunk staging, viewed files, review checkpoint; Review mode (`⌘⇧V`) walks a change in chapters, with Guided, Risk and Files views, the symbols it touched and an AI audit; pull requests from GitHub, GitLab, Gitea/Forgejo and Bitbucket |
-| **Claude** | Sessions per repo and worktree (`⌘Esc`), Threads with headless Claude on your subscription, one menu entry per logged-in Claude account, notifications and Dock badge when a session needs you; `/pxi:review` plugin for Claude Code, across every repository a session touched |
+| **Review** | Split and unified diffs, hunk staging, Reject… with a reason sent back to the agent, viewed files, review checkpoint; Review mode (`⌘⇧V`) walks a change in chapters, with Guided, Risk and Files views, the symbols it touched and an AI audit; pull requests from GitHub, GitLab, Gitea/Forgejo and Bitbucket |
+| **Claude** | Sessions per repo and worktree (`⌘Esc`), Threads with headless Claude on your subscription, one menu entry per logged-in Claude account, notifications and Dock badge when a session needs you; `/pxi:review` plugin for Claude Code, across every repository a session touched; the same review for Codex and Gemini CLI |
 | **Source Control** | History, branches, stashes, remotes, tags, commit, push and pull; add files to `.gitignore` or ignore them on this Mac only |
 | **Search** | Quick Open with recent files first (`⌘P`); a VS Code-style Search view (`⌘⇧F`) with include and exclude globs, saved excludes and replace; gitignored files findable on demand |
 | **Navigation** | Symbols, go to definition, references and call hierarchy through language servers started on demand |
@@ -173,13 +180,15 @@ first time.
 **Does it work without Claude?**
 Yes. Worktrees, diffs, the review checkpoint, Source Control, search, the terminal and
 Remote all work on their own. Claude sessions, Threads and Ship need `claude` installed;
-Threads can also use Codex, Gemini CLI, Cursor Agent and others.
+Threads can also use Codex, Gemini CLI, Cursor Agent and others. Session review and Reject work with Codex and Gemini CLI too ([details](docs/pxi/agents.md)).
 
-**How is it different from VS Code or Cursor?**
-They are editors that also show diffs. pxi starts from reviewing: every worktree's
-changes and their overlaps in one view, a checkpoint for what changed since you last
-looked, and review comments that go straight back to the agent that wrote the code.
-It also uses about a sixth of VS Code's memory (see [Why pxi](#why-pxi)).
+**How is it different from Zed, Cursor or VS Code?**
+They are editors with an agent inside: the place where code gets written. pxi is the
+place where it gets checked. Your agents keep running in the terminal; pxi shows every
+worktree's changes and where they overlap, what one session changed, what changed
+since you last looked, and sends your review comments straight back to the agent that
+wrote the code. Keep your editor if you like it; pxi sits next to it. It also uses
+about a sixth of VS Code's memory (see [Why pxi](#why-pxi)).
 
 ## Security
 

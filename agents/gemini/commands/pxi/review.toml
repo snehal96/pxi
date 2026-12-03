@@ -1,0 +1,6 @@
+description = "Open this Gemini CLI session's changes in pxi"
+prompt = """
+!{for p in /Applications/pxi.app/Contents/Resources/pxi "$HOME/Applications/pxi.app/Contents/Resources/pxi" "$(command -v pxi)"; do [ -x "$p" ] && exec "$p" --agent-session gemini open latest; done; echo "pxi is not installed: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"}
+
+Repeat the output above to the user as it is (keep the list, if any). Do not change any files and do nothing else.
+"""

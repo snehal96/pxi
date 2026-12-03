@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "name": "pxi-start", "type": "command", "command": "\"${extensionPath}/bin/pxi-agent\" gemini start", "timeout": 30000 } ] }
+    ],
+    "BeforeTool": [
+      { "matcher": "write_file|replace", "hooks": [ { "name": "pxi-touch", "type": "command", "command": "\"${extensionPath}/bin/pxi-agent\" gemini touch", "timeout": 30000 } ] }
+    ],
+    "AfterAgent": [
+      { "hooks": [ { "name": "pxi-feedback-stop", "type": "command", "command": "\"${extensionPath}/bin/pxi-agent\" gemini feedback stop", "timeout": 10000 } ] }
+    ],
+    "BeforeAgent": [
+      { "hooks": [ { "name": "pxi-feedback-prompt", "type": "command", "command": "\"${extensionPath}/bin/pxi-agent\" gemini feedback prompt", "timeout": 10000 } ] }
+    ]
+  }
+}

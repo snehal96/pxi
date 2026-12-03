@@ -25,6 +25,7 @@ import { setSearchVisible, initSearchView } from './pxi-search.js';
 import { setTipsPermanentlyHidden } from './tips.js';
 import { initClaude, openClaude } from './pxi-claude.js';
 import { initScratch } from './pxi-scratch.js';
+import { initReject } from './pxi-reject.js';
 
 const VIEW_KEY = 'pxi.sideView';
 
@@ -246,6 +247,7 @@ export function initShell() {
   // for every window and workspace. Tips stay in the right bar's Tips view.
   initClaude();
   initScratch();
+  initReject();
   initPxiWalkthrough();
   $('#tip-widget-close')?.addEventListener('click', () => setTipsPermanentlyHidden(true));
 

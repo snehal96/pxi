@@ -60,7 +60,8 @@ type pxiSessRepo struct {
 
 type pxiSessRecord struct {
 	ID         string        `json:"id"`
-	Cwd        string        `json:"cwd"` // where the session runs
+	Agent      string        `json:"agent,omitempty"` // "" (Claude Code), "codex" or "gemini" (fork_agents.go)
+	Cwd        string        `json:"cwd"`             // where the session runs
 	At         string        `json:"at"`
 	Transcript string        `json:"transcript,omitempty"`
 	Repos      []pxiSessRepo `json:"repos"`
@@ -152,9 +153,13 @@ func pxiSessLock(id string) func() {
 	}
 	p := filepath.Join(dir, "."+id+".lock")
 	for t0 := time.Now(); time.Since(t0) < 20*time.Second; time.Sleep(25 * time.Millisecond) {
-		if f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
 			f.Close()
 			return func() { os.Remove(p) }
+		}
+		if !os.IsExist(err) {
+			return func() {} // cannot write here (an agent's sandbox): do not wait
 		}
 		if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > time.Minute {
 			os.Remove(p)
@@ -266,68 +271,119 @@ func pxiSessFindTranscript(id string) string {
 // ---------------------------------------------------------------- command line (the plugin's hooks and command)
 
 type pxiSessHookIn struct {
-	SessionID      string `json:"session_id"`
-	Cwd            string `json:"cwd"`
-	TranscriptPath string `json:"transcript_path"`
-	ToolInput      struct {
-		FilePath     string `json:"file_path"`
-		NotebookPath string `json:"notebook_path"`
-	} `json:"tool_input"`
+	SessionID      string          `json:"session_id"`
+	Cwd            string          `json:"cwd"`
+	TranscriptPath string          `json:"transcript_path"`
+	ToolName       string          `json:"tool_name"`
+	ToolInput      json.RawMessage `json:"tool_input"`
 }
 
-// pxiSessionCLI runs `pxi --claude-session start|touch|open`; false for any
-// other command line. A flag, not a word: a pxi from before this feature
+// pxiSessionCLI runs `pxi --claude-session start|touch|feedback|open` and
+// `pxi --agent-session <claude|codex|gemini> ...` (fork_agents.go); false for
+// any other command line. A flag, not a word: a pxi from before this feature
 // rejects an unknown flag and exits, where it would take a word for a folder
 // to serve.
 func pxiSessionCLI(args []string) bool {
-	if len(args) < 2 || (args[0] != "--claude-session" && args[0] != "-claude-session") {
+	if len(args) < 2 {
+		return false
+	}
+	agent := ""
+	switch strings.TrimLeft(args[0], "-") {
+	case "claude-session":
+		args = args[1:]
+	case "agent-session":
+		if _, ok := pxiAgents[args[1]]; !ok || len(args) < 3 {
+			fmt.Println("usage: pxi --agent-session claude|codex|gemini start|touch|feedback|open")
+			return true
+		}
+		if args[1] != "claude" {
+			agent = args[1]
+		}
+		args = args[2:]
+	default:
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	switch args[1] {
+	switch args[0] {
 	case "start", "touch":
-		// Hooks (SessionStart; PreToolUse on file tools): JSON on stdin. Never
+		// Hooks (session start; before a file tool): JSON on stdin. Never
 		// fail or slow the session: errors go to stderr, exit 0, nothing printed.
 		var in pxiSessHookIn
 		if err := json.NewDecoder(io.LimitReader(os.Stdin, 4<<20)).Decode(&in); err != nil || !pxiClaudeIDRe.MatchString(in.SessionID) {
 			return true
 		}
-		if err := pxiSessHook(ctx, args[1], in); err != nil {
+		if err := pxiSessHook(ctx, agent, args[0], in); err != nil {
 			fmt.Fprintln(os.Stderr, "pxi:", err)
 		}
+	case "feedback":
+		// Hooks (stop, prompt): hand the agent what was rejected in pxi for
+		// its repositories (fork_feedback.go).
+		if len(args) < 2 || (args[1] != "stop" && args[1] != "prompt") {
+			return true
+		}
+		in, _ := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
+		name := agent
+		if name == "" {
+			name = "claude"
+		}
+		if out := pxiFbHook(ctx, name, args[1], in); out != "" {
+			fmt.Println(out)
+		}
 	case "open":
-		if len(args) < 3 || !pxiClaudeIDRe.MatchString(args[2]) {
+		id := ""
+		if len(args) >= 2 {
+			id = strings.TrimSpace(args[1])
+		}
+		if !pxiClaudeIDRe.MatchString(id) && agent != "" {
+			// Codex and Gemini commands cannot always name their session: take
+			// the newest one of that agent working here.
+			cwd, _ := os.Getwd()
+			id = pxiAgentLatest(agent, cwd, pxiSessRootOf(ctx, cwd))
+			if id == "" {
+				fmt.Println("pxi: no " + pxiAgentLabel(agent) + " session recorded for this folder. Is the pxi " + pxiAgentLabel(agent) + " plugin installed? See docs/pxi/agents.md.")
+				return true
+			}
+		}
+		if !pxiClaudeIDRe.MatchString(id) {
 			fmt.Println("pxi: no session id. Run this from the /pxi:review command.")
 			return true
 		}
-		fmt.Println(pxiSessOpen(ctx, args[2]))
+		fmt.Println(pxiSessOpen(ctx, agent, id))
 	default:
-		fmt.Println("usage: pxi --claude-session start|touch|open <session id>")
+		fmt.Println("usage: pxi --claude-session start|touch|feedback|open <session id>")
 	}
 	return true
 }
 
-func pxiSessHook(ctx context.Context, what string, in pxiSessHookIn) error {
-	path := in.ToolInput.FilePath
-	if path == "" {
-		path = in.ToolInput.NotebookPath
-	}
-	root := ""
+func pxiSessHook(ctx context.Context, agent, what string, in pxiSessHookIn) error {
 	if what == "touch" {
-		if path == "" {
-			return nil
-		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(in.Cwd, path)
-		}
-		if root = pxiSessRootOf(ctx, filepath.Clean(path)); root == "" {
-			return nil // not in a repository: nothing to diff against
-		}
-		if rec, err := pxiSessLoad(in.SessionID); err == nil {
-			if _, ok := rec.repo(root); ok {
-				return nil // every edit after the first in a repository: no lock, no write
+		// One edit can name several files (a Codex patch): each repository once.
+		seen := map[string]bool{}
+		for _, p := range pxiAgentEditPaths(agent, in.Cwd, in.ToolInput) {
+			root := pxiSessRootOf(ctx, p)
+			if root == "" || seen[root] {
+				continue // not in a repository: nothing to diff against
 			}
+			seen[root] = true
+			if err := pxiSessTouchRoot(ctx, agent, root, in); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return pxiSessTouchRoot(ctx, agent, "", in)
+}
+
+// pxiSessTouchRoot records the session start (root "") or snapshots root
+// before the session's first edit there.
+func pxiSessTouchRoot(ctx context.Context, agent, root string, in pxiSessHookIn) error {
+	what := "touch"
+	if root == "" {
+		what = "start"
+	} else if rec, err := pxiSessLoad(in.SessionID); err == nil {
+		if _, ok := rec.repo(root); ok {
+			return nil // every edit after the first in a repository: no lock, no write
 		}
 	}
 	unlock := pxiSessLock(in.SessionID)
@@ -339,10 +395,11 @@ func pxiSessHook(ctx context.Context, what string, in pxiSessHookIn) error {
 			if err != nil {
 				return err
 			}
+			rec.Agent = agent
 			return pxiSessSave(rec)
 		}
 		// Editing, with no record: the session started before the plugin was installed.
-		rec = pxiSessRecord{ID: in.SessionID, Cwd: in.Cwd, At: time.Now().Format(time.RFC3339), Transcript: in.TranscriptPath}
+		rec = pxiSessRecord{ID: in.SessionID, Agent: agent, Cwd: in.Cwd, At: time.Now().Format(time.RFC3339), Transcript: in.TranscriptPath}
 	}
 	if what == "start" {
 		return nil // resumed or compacted: keep the start of the session
@@ -358,20 +415,21 @@ func pxiSessHook(ctx context.Context, what string, in pxiSessHookIn) error {
 }
 
 // pxiSessOpen opens the session's changes in pxi and says what it opened.
-func pxiSessOpen(ctx context.Context, id string) string {
+func pxiSessOpen(ctx context.Context, agent, id string) string {
 	unlock := pxiSessLock(id)
 	rec, err := pxiSessLoad(id)
 	dirty := false
 	if err != nil {
 		// Started before the plugin was installed: review since the last commit.
 		cwd, _ := os.Getwd()
-		if rec, err = pxiSessRecordNew(ctx, id, cwd, pxiSessFindTranscript(id), "head"); err != nil {
+		if rec, err = pxiSessRecordNew(ctx, id, cwd, pxiAgentFindTranscript(agent, id), "head"); err != nil {
 			unlock()
 			return "pxi: " + err.Error()
 		}
+		rec.Agent = agent
 		dirty = true
 	}
-	touched := pxiSessTouched(rec.Transcript)
+	touched := pxiAgentTouched(rec.Agent, rec.Transcript)
 	// Files the session edited in a repository it has no snapshot of (edited
 	// before the plugin was installed): review those since the last commit.
 	var outside []string
@@ -634,14 +692,14 @@ func (s *Server) handlePxiSession(w http.ResponseWriter, r *http.Request) {
 	repo := rec.Repos[i]
 	ctx, cancel := pxiCtx(r, 60*time.Second)
 	defer cancel()
-	c, err := pxiSessChanges(ctx, rec, repo, pxiSessTouched(rec.Transcript))
+	c, err := pxiSessChanges(ctx, rec, repo, pxiAgentTouched(rec.Agent, rec.Transcript))
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	resp := map[string]any{"id": rec.ID, "base": repo.Tree, "ref": c.now, "since": repo.Since, "at": repo.At, "others": c.others}
-	if rec.Transcript != "" {
-		resp["title"] = pxiClaudeTitle(rec.Transcript)
+	resp := map[string]any{"id": rec.ID, "agent": pxiAgentLabel(rec.Agent), "base": repo.Tree, "ref": c.now, "since": repo.Since, "at": repo.At, "others": c.others}
+	if t := pxiAgentTitle(rec.Agent, rec.Transcript); t != "" {
+		resp["title"] = t
 	}
 	files := c.files
 	if files == nil {

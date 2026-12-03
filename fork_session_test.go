@@ -94,8 +94,8 @@ func TestPxiSessionTwoRepos(t *testing.T) {
 		t.Helper()
 		var in pxiSessHookIn
 		in.SessionID, in.Cwd, in.TranscriptPath = id, a, tr
-		in.ToolInput.FilePath = path
-		if err := pxiSessHook(ctx, what, in); err != nil {
+		in.ToolInput, _ = json.Marshal(map[string]string{"file_path": path})
+		if err := pxiSessHook(ctx, "", what, in); err != nil {
 			t.Fatal(what, err)
 		}
 	}

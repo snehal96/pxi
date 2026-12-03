@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - pxi://session?id=<Claude Code session id>&repo=<n>... (the pxi plugin for Claude Code)
+    // MARK: - pxi://session?id=<agent session id>&repo=<n>... (the pxi plugins for Claude Code, Codex and Gemini CLI)
 
     /// The link names only a session and indexes into its record; the folders
     /// come from the record the plugin's hooks wrote (fork_session.go). A web
@@ -163,8 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let a = NSAlert()
             a.messageText = "pxi cannot open this link"
             a.informativeText = idOK
-                ? (repos.isEmpty ? "pxi has no record of that Claude session. Run /pxi:review from inside the session."
-                                 : "The folders that Claude session worked in are gone.")
+                ? (repos.isEmpty ? "pxi has no record of that session. Run the pxi review command from inside the session."
+                                 : "The folders that session worked in are gone.")
                 : "\(url.absoluteString) is not a link pxi knows."
             a.runModal()
             return nil

@@ -1,0 +1,22 @@
+{
+  "name": "pxi",
+  "version": "0.3.0",
+  "description": "Review what a Codex session changed in pxi, the Mac review app for coding agents, and get back the changes you reject there, with your reasons.",
+  "author": { "name": "snehal96" },
+  "homepage": "https://snehal96.github.io/pxi/",
+  "repository": "https://github.com/snehal96/pxi",
+  "license": "MIT",
+  "keywords": ["review", "diff", "worktrees"],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "pxi",
+    "shortDescription": "Review this session's changes in pxi",
+    "longDescription": "Snapshots each git repository the session works in, so the pxi-review skill can open exactly what this session changed in pxi. Changes you reject in pxi come back to the session with your reason when it stops or with your next message.",
+    "developerName": "snehal96",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "websiteURL": "https://snehal96.github.io/pxi/",
+    "defaultPrompt": ["Use pxi-review to open this session's changes in pxi."]
+  }
+}

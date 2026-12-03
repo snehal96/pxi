@@ -6,6 +6,7 @@ it edited since it started, committed or not, one file after another. A session 
 works in several repositories gets one window tab per repository it changed.
 
 It works in Claude Code in a terminal and in the Code tab of the Claude desktop app.
+Codex and Gemini CLI have the same review: see [agents.md](agents.md).
 
 ## Install
 
@@ -55,6 +56,7 @@ Two things it cannot show:
 |---|---|
 | Session starts | The plugin's SessionStart hook runs `pxi --claude-session start`. It snapshots the working tree as a git tree object (the same way as the review checkpoint: a throwaway copy of the index, your staging untouched) and writes `~/.pxi/claude-sessions/<session id>.json`. |
 | Before each edit | A PreToolUse hook on Edit, MultiEdit, Write and NotebookEdit runs `pxi --claude-session touch`. The first time the session is about to edit a file in a repository it has no snapshot of, that repository is snapshotted and added to the record. Every later edit there is one `git rev-parse` and nothing else. |
+| Turn ends, or you send a message | Stop and UserPromptSubmit hooks run `pxi --claude-session feedback`. If you rejected changes in pxi for this repository ([Reject…](agents.md#reject-a-change-and-tell-the-agent-why)), Claude gets each hunk and your reason, once. Otherwise they print nothing. |
 | `/pxi:review` | Runs `pxi --claude-session open <session id>`. It works out which recorded repositories have changes and opens the link `pxi://session?id=<session id>&repo=<n>…` for those. |
 | pxi | Reads the record to find each folder, opens it in a window tab, and diffs its snapshot against the working tree now, limited to the files the session's Edit and Write tools touched (read from its transcript, subagents included). |
 

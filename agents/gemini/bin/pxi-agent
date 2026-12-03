@@ -1,0 +1,33 @@
+#!/bin/sh
+# pxi-agent <claude|codex|gemini> start|touch|feedback <event>|open [session id]
+# Runs pxi's `--agent-session` command (fork_session.go, fork_agents.go) with
+# the pxi that is installed: the Mac app first, then a `pxi` on PATH. Never
+# fails the agent: without pxi the hooks do nothing, and `open` says how to
+# install it. Hook input (JSON) arrives on stdin and is passed through.
+agent=$1
+shift
+for p in "$PXI_BIN" \
+  /Applications/pxi.app/Contents/Resources/pxi \
+  "$HOME/Applications/pxi.app/Contents/Resources/pxi" \
+  "$(command -v pxi 2>/dev/null)"; do
+  if [ -n "$p" ] && [ -x "$p" ]; then
+    case "$1" in
+      start|touch)
+        "$p" --agent-session "$agent" "$1" >/dev/null 2>&1
+        exit 0 ;;
+      feedback)
+        # Only pxi's JSON reaches the agent: an older pxi prints usage text instead.
+        out=$("$p" --agent-session "$agent" feedback "$2" 2>/dev/null)
+        case "$out" in "{"*) printf '%s\n' "$out" ;; esac
+        exit 0 ;;
+    esac
+    "$p" --agent-session "$agent" "$@" 2>/dev/null && exit 0
+    echo "pxi: this pxi is too old for session review. Update it: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash"
+    exit 0
+  fi
+done
+case "$1" in
+  start|touch|feedback) ;;
+  *) echo "pxi is not installed. Install the Mac app: curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash" ;;
+esac
+exit 0

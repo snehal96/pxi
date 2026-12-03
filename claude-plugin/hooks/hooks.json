@@ -1,10 +1,14 @@
 {
-  "description": "Snapshot each git repository a session works in (at the start, and before its first edit in any other one), so /pxi:review can show what the session changed.",
+  "description": "Snapshot each git repository a session works in, so /pxi:review can show what the session changed; hand the session what you rejected in pxi, and why.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" start", "timeout": 30 }
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" start",
+            "timeout": 30
+          }
         ]
       }
     ],
@@ -12,7 +16,33 @@
       {
         "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" touch", "timeout": 30 }
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" touch",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" feedback stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pxi-claude\" feedback prompt",
+            "timeout": 10
+          }
         ]
       }
     ]
