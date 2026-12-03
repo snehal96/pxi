@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://snehal96.github.io/pxi/">Website</a> ·
   <a href="docs/pxi/README.md">Docs</a> ·
+  <a href="CHANGELOG.md">What’s new</a> ·
   <a href="https://github.com/snehal96/pxi/releases/latest">Download</a>
 </p>
 
@@ -119,7 +120,7 @@ matters when agents write the code: reading, navigating and judging it.
 | **Remote (SSH)** | Browse and read files on another machine over your SSH keys, read-only; saved and reconnected automatically |
 | **Look** | VS Code-style layout, themes, follows macOS light/dark, explorer indent guides, HTML and Markdown preview |
 
-The full list, with shortcuts: [docs/pxi](docs/pxi/README.md).
+The full list, with shortcuts: [docs/pxi](docs/pxi/README.md). Everything pxi adds to px0: [CHANGELOG.md](CHANGELOG.md).
 
 **Left out on purpose.** pxi is a review tool: agents write the code and you change
 it by hand only a little. So it has no multi-cursor editing, debugger or extension
