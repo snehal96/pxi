@@ -1,0 +1,81 @@
+.agents/plugins/marketplace.json
+  s_ce7d26610303e6::t_76e94833c90ecf 1-12
+CHANGELOG.md
+  s_ce7d26610303e6::t_b6aa877e01042e 6,8-12
+README.md
+  s_ce7d26610303e6::t_24675b05cd938e 8-10,40-41,49-51,54-61,119-120,183-191
+agents/.agents/plugins/marketplace.json
+  s_ce7d26610303e6::t_cb603b1bb90524 1-12
+agents/codex/.codex-plugin/plugin.json
+  s_ce7d26610303e6::t_88d896323b7a72 1-22
+agents/codex/bin/pxi-agent
+  s_ce7d26610303e6::t_4faabc1d85c071 1-33
+agents/codex/hooks/hooks.json
+  s_ce7d26610303e6::t_1b040eb87f6f62 1-16
+agents/codex/skills/pxi-review/SKILL.md
+  s_ce7d26610303e6::t_91d1ad7422413e 1-15
+agents/gemini/bin/pxi-agent
+  s_ce7d26610303e6::t_74298313dfbe57 1-33
+agents/gemini/commands/pxi/review.toml
+  s_ce7d26610303e6::t_3fd9881c3bcabf 1-6
+agents/gemini/gemini-extension.json
+  s_ce7d26610303e6::t_b6033181282f0c 1-5
+agents/gemini/hooks/hooks.json
+  s_ce7d26610303e6::t_0f189dd4d6f16f 1-16
+claude-plugin/.claude-plugin/plugin.json
+  s_ce7d26610303e6::t_00ab559eb55e4b 3
+claude-plugin/bin/pxi-claude
+  s_ce7d26610303e6::t_6b07b05d529b13 4,14-19,25
+claude-plugin/hooks/hooks.json
+  s_ce7d26610303e6::t_e86bd433b7cf14 2,7-11,19-45
+docs/pxi/README.md
+  s_ce7d26610303e6::t_9f2c25bcb62f94 15
+docs/pxi/agents.md
+  s_ce7d26610303e6::t_7b1a2d6fc130f8 1-87
+docs/pxi/claude-plugin.md
+  s_ce7d26610303e6::t_3e6f2b29ce926f 9,59
+fork_agents.go
+  s_ce7d26610303e6::t_ccc4095a684a34 1-279
+fork_agents_test.go
+  s_ce7d26610303e6::t_d8e485ed30d013 1-151
+fork_feedback.go
+  s_ce7d26610303e6::t_34dfd3b120ef5f 1-331
+fork_git.go
+  s_ce7d26610303e6::t_a19f72f9a7ce49 41
+fork_session.go
+  s_ce7d26610303e6::t_7e463998c3365e 63-64,156-157,161-163,274-278,281-283,287-303,308,310,316,319-332,334-348,352,354,359,361-366,368-386,398,402,418,425,429,432,695,700-702
+fork_session_test.go
+  s_ce7d26610303e6::t_a010c98924b21a 97-98
+macos/Sources/AppDelegate.swift
+  s_ce7d26610303e6::t_8cbd9fde5ff33e 134,166-167
+macos/build.sh
+  s_ce7d26610303e6::t_d8b9e1c9c1d901 52-53
+site/index.html
+  s_ce7d26610303e6::t_e0a405e0bd11be 6-9,36
+web/pxi/session.js
+  s_ce7d26610303e6::t_4d480c1dfab9fa 1,32,34,38,47
+web/pxi/shell.css
+  s_ce7d26610303e6::t_187501b211889c 594-602
+web/src/diff.js
+  s_ce7d26610303e6::t_78a154a3530ab5 17,526,530
+web/src/pxi-reject.js
+  s_ce7d26610303e6::t_e5b62b30fa6c73 1-87
+web/src/pxi-shell.js
+  s_ce7d26610303e6::t_cb5572fa2b5d79 28,250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e8cacd82513a794c68853d4c9ff6f0bc24dfd00",
+  "prompts": {},
+  "sessions": {
+    "s_ce7d26610303e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_ce7d26610303e6",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
