@@ -24,6 +24,7 @@ import { setRemoteVisible } from './pxi-remote.js';
 import { setSearchVisible, initSearchView } from './pxi-search.js';
 import { setTipsPermanentlyHidden } from './tips.js';
 import { initClaude, openClaude } from './pxi-claude.js';
+import { initScratch } from './pxi-scratch.js';
 
 const VIEW_KEY = 'pxi.sideView';
 
@@ -244,6 +245,7 @@ export function initShell() {
   // Closing the tip popup (X) means "stop popping up", remembered in settings.json
   // for every window and workspace. Tips stay in the right bar's Tips view.
   initClaude();
+  initScratch();
   initPxiWalkthrough();
   $('#tip-widget-close')?.addEventListener('click', () => setTipsPermanentlyHidden(true));
 

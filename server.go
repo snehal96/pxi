@@ -1307,6 +1307,10 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 		s.handlePxiRemoteFile(w, r)
 		return
 	}
+	if pxiIsScratchPath(q.Get("path")) { // fork: fork_scratch.go, a ⌘N scratch note
+		s.handlePxiScratchFile(w, r)
+		return
+	}
 	abs, rel, ok := s.resolvePath(q.Get("path"))
 	if !ok {
 		fail(w, 400, "bad path")
@@ -1538,6 +1542,10 @@ func setRawHeaders(w http.ResponseWriter, rel string) {
 }
 
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
+	if pxiIsScratchPath(r.URL.Query().Get("path")) { // fork: fork_scratch.go
+		handlePxiScratchRaw(w, r)
+		return
+	}
 	abs, rel, ok := s.safePath(r.URL.Query().Get("path"))
 	if !ok {
 		fail(w, 400, "bad path")
@@ -1568,6 +1576,10 @@ func (s *Server) handleFileSave(w http.ResponseWriter, r *http.Request) {
 	var req fileSaveRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 20<<20)).Decode(&req); err != nil {
 		fail(w, http.StatusBadRequest, "invalid json: "+err.Error())
+		return
+	}
+	if pxiIsScratchPath(req.Path) { // fork: fork_scratch.go
+		pxiScratchSave(w, r, req)
 		return
 	}
 	abs, rel, ok := s.safePath(req.Path)
