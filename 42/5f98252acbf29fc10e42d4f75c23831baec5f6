@@ -1,0 +1,21 @@
+CHANGELOG.md
+  s_f6ef4d3b29d5f9::t_ac6ac1930a077a 1-96
+README.md
+  s_f6ef4d3b29d5f9::t_1e7474e5ec7a5c 16,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "425f98252acbf29fc10e42d4f75c23831baec5f6",
+  "prompts": {},
+  "sessions": {
+    "s_f6ef4d3b29d5f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f6ef4d3b29d5f9",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
