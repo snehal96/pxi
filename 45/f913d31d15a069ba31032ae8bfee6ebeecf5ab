@@ -1,0 +1,33 @@
+README.md
+  s_50eb6a95536446::t_9a1528f9d115e1 117
+fork_git.go
+  s_50eb6a95536446::t_2243f8a6e88e9e 40
+fork_scratch.go
+  s_50eb6a95536446::t_87ace0b5e0ceb9 1-321
+fork_scratch_test.go
+  s_50eb6a95536446::t_f44d30707487b2 1-126
+fork_term_windows.go
+  s_50eb6a95536446::t_43883a4b4f8c64 20,22-30
+server.go
+  s_50eb6a95536446::t_1b2af1344a4a2e 1310-1313,1545-1548,1581-1584
+web/src/pxi-scratch.js
+  s_50eb6a95536446::t_767ea05e102e0e 1-124
+web/src/pxi-shell.js
+  s_50eb6a95536446::t_08be16f26d5dd6 27,248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45f913d31d15a069ba31032ae8bfee6ebeecf5ab",
+  "prompts": {},
+  "sessions": {
+    "s_50eb6a95536446": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_50eb6a95536446",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
