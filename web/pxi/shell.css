@@ -600,3 +600,19 @@ body.pxi-wt-tab .diff-hunk-btn.pxi-reject { display: inline-block !important; }
 body.pxi-wt-tab .pxi-reject-form .diff-hunk-btn { display: inline-block !important; }
 .diff-hunk-head.pxi-rejected .diff-hunk-label { text-decoration: line-through; opacity: .6; }
 .pxi-rejected-tag { font: 10.5px var(--sans); color: var(--red, #f85149); padding: 1px 7px; }
+
+/* Notes pane (pxi-scratch.js): the right bar's list of scratch notes. */
+.pxi-notes-bar { display: flex; align-items: center; justify-content: space-between; }
+.pxi-notes-list { padding: 4px 0; }
+.pxi-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 5px 10px 5px 12px; border-left: 2px solid transparent; }
+.pxi-note:hover { background: var(--bg3); }
+.pxi-note.active { border-left-color: var(--accent); background: var(--pxi-list-active-); }
+.pxi-note-open { all: unset; cursor: pointer; display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.pxi-note-open:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.pxi-note-title { font: 13px var(--ui); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pxi-note-sub { font: 11.5px var(--ui); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pxi-note-when { font: 11px var(--ui); color: var(--dim); white-space: nowrap; }
+.pxi-note-acts { grid-column: 1 / -1; display: none; gap: 6px; padding-top: 4px; }
+.pxi-note:hover .pxi-note-acts, .pxi-note:focus-within .pxi-note-acts { display: flex; }
+.pxi-note-input { font: 13px var(--ui); color: var(--fg); background: var(--pxi-input-bg-); border: 1px solid var(--accent); border-radius: 3px; padding: 2px 6px; min-width: 0; }
+.pxi-notes-bar .inspector-sym-title { font: 12px var(--ui); font-weight: 400; color: var(--dim); }

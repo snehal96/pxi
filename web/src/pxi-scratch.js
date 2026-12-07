@@ -4,20 +4,24 @@
 // folder to pick. Notes are files in ~/.pxi/scratch (fork_scratch.go), outside
 // every repository, addressed as "@scratch/<name>". They save as you type, so
 // there is no ⌘S and no "unsaved changes" prompt; closing an empty note
-// deletes it. "Scratch: Open Note…" in the command palette lists the notes.
-// Nothing runs until a note is open: one input listener, one timer per note.
+// deletes it. The Notes pane (right activity bar) and "Scratch: Open Note…" in
+// the command palette (which opens the pane) list the notes; the pane also gives a note a title.
+// ⌘S in a note is Save As: the Mac Save panel (macos/Sources/NoteSave.swift),
+// or a workspace path in a browser; once saved there, the note is deleted.
+// Nothing runs until a note is open or the pane shows: one input listener, one
+// timer per note, and the pane's list is dropped when another pane shows.
 // Top-level names are prefixed scr (Node fallback bundler).
-import { MOD, S, api, apiPostJson, doc_ } from './state.js';
+import { $, MOD, S, api, apiPostJson, doc_, esc } from './state.js';
 import { on } from './bus.js';
-import { openFile, drawTabs } from './tabs.js';
+import { openFile, drawTabs, closeTab } from './tabs.js';
+import { showRightInspector } from './inspector.js';
 import { enterEditMode, editTextarea } from './editview.js';
-import { COMMANDS, openPalette, overlay } from './palette.js';
+import { COMMANDS } from './palette.js';
 import { showToast } from './ui.js';
 
 const SCR_PREFIX = '@scratch/';
 const SCR_DELAY = 400;
 const scrTimers = new Map(); // note path -> pending save timer
-let scrListed = []; // the "Note: …" commands, only while the palette shows them
 
 const scrIs = d => !!d?.path?.startsWith(SCR_PREFIX);
 
@@ -29,6 +33,7 @@ async function scrWrite(d) {
   try {
     await apiPostJson('/api/file/save', { path: d.path, content });
     d.size = new Blob([content]).size;
+    scrPaneSoon();
   } catch (err) {
     d.dirty = true; // keep the prompt on close: this text is not on disk
     drawTabs();
@@ -46,47 +51,71 @@ export async function scrNewNote() {
   }
   await openFile(j.path, { view: 'source' });
   await enterEditMode();
+  scrPaneSoon();
 }
 
-async function scrOpenList() {
-  let j;
+// ------------------------------------------------------------ Notes pane
+// The pane's list, titles and Save As live in web/pxi/notes.js, loaded the
+// first time the pane opens or ⌘S is pressed in a note; until then the pane is
+// two empty elements.
+
+let scrPane = null;
+let scrNotesLoad = null;
+
+function scrNotes() {
+  if (!scrNotesLoad) scrNotesLoad = new Promise((ok, bad) => {
+    const s = document.createElement('script');
+    s.src = 'static/pxi/notes.js';
+    s.onload = () => {
+      window.pxiNotes.init({ api, apiPostJson, openFile, closeTab, showToast, showRightInspector, on, esc, S, doc_, scrWrite, scrNewNote, scrTimers, prefix: SCR_PREFIX, pane: scrPane });
+      ok(window.pxiNotes);
+    };
+    s.onerror = () => { scrNotesLoad = null; bad(new Error('could not load the Notes pane')); };
+    document.head.append(s);
+  });
+  return scrNotesLoad;
+}
+
+const scrPaneSoon = () => window.pxiNotes?.soon();
+
+function scrBuildPane() {
+  const tabs = $('#right-side .inspector-tabs');
+  const tips = $('#pane-right-tips');
+  if (!tabs || !tips) return;
+  const tab = document.createElement('button');
+  tab.className = 'inspector-tab';
+  tab.dataset.itab = 'notes';
+  tab.title = 'Notes: scratch notes, saved as you type';
+  tab.textContent = 'Notes';
+  tab.addEventListener('click', () => showRightInspector('notes'));
+  tabs.append(tab);
+  scrPane = document.createElement('section');
+  scrPane.className = 'inspector-pane';
+  scrPane.id = 'pane-right-notes';
+  tips.after(scrPane);
+  // px0's inspector.js says which pane shows (one fork: hook).
+  on('inspector:tab', ({ tab: t }) => {
+    const show = t === 'notes';
+    scrPane.classList.toggle('active', show);
+    if (show) scrNotes().then(n => n.show(), err => showToast('!', err.message));
+    else window.pxiNotes?.hide();
+  });
+}
+
+async function scrSaveAs(path) {
   try {
-    j = await api('/api/pxi/scratch');
+    (await scrNotes()).saveAs(path);
   } catch (err) {
-    showToast('!', 'Could not list notes: ' + (err.message || 'unknown error'));
-    return;
+    showToast('!', err.message);
   }
-  scrDropListed();
-  const notes = j.notes || [];
-  if (!notes.length) {
-    showToast('i', 'No notes yet. Press ⌘N to start one.');
-    return;
-  }
-  scrListed = notes.map(n => ({
-    name: 'Note: ' + (n.title || '(empty)') + ' — ' + n.name,
-    run: () => openFile(n.path),
-  }));
-  COMMANDS.push(...scrListed);
-  openPalette('command', '>Note: ');
-}
-
-function scrDropListed() {
-  if (!scrListed.length) return;
-  const drop = new Set(scrListed);
-  for (let i = COMMANDS.length - 1; i >= 0; i--) if (drop.has(COMMANDS[i])) COMMANDS.splice(i, 1);
-  scrListed = [];
 }
 
 export function initScratch() {
   COMMANDS.push(
     { name: 'Scratch: New Note (⌘N)', run: scrNewNote },
-    { name: 'Scratch: Open Note…', run: scrOpenList },
+    { name: 'Scratch: Open Note…', run: () => showRightInspector('notes') },
   );
-  // The note list lives only while the palette is open.
-  if (overlay) {
-    new MutationObserver(() => { if (overlay.hidden) scrDropListed(); })
-      .observe(overlay, { attributes: true, attributeFilter: ['hidden'] });
-  }
+  scrBuildPane();
 
   addEventListener('keydown', e => {
     if (!e[MOD] || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'n') return;
@@ -94,6 +123,15 @@ export function initScratch() {
     e.preventDefault();
     e.stopPropagation();
     scrNewNote();
+  }, true);
+  // ⌘S in a note is Save As (edit mode's own ⌘S would save the note in place).
+  addEventListener('keydown', e => {
+    if (!e[MOD] || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+    const d = doc_();
+    if (!scrIs(d)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    scrSaveAs(d.path);
   }, true);
 
   // Save as you type. editview.js marks the doc dirty first; a note is never
@@ -112,7 +150,7 @@ export function initScratch() {
     if (!scrIs(doc)) return;
     if (scrTimers.has(doc.path)) await scrWrite(doc);
     const text = doc.editContent ?? null;
-    if (text === '' || (text == null && !doc.size)) {
+    if (text === '' || (text == null && !doc.size && doc.editContent !== null)) {
       apiPostJson('/api/pxi/scratch', { action: 'drop', path: doc.path }).catch(() => {});
     }
   });

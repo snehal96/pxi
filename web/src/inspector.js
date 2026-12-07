@@ -43,6 +43,7 @@ export function setRightInspectorTab(tab) {
   $('#pane-right-calls')?.classList.toggle('active', tab === 'calls');
   $('#pane-right-search')?.classList.toggle('active', tab === 'search');
   $('#pane-right-tips')?.classList.toggle('active', tab === 'tips');
+  emit('inspector:tab', { tab }); // fork: pxi-scratch.js shows its Notes pane
   if (tab === 'tips') {
     emit('tips:shown');
     $('#tips-filter')?.focus();

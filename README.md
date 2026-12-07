@@ -122,7 +122,7 @@ matters when agents write the code: reading, navigating and judging it.
 | **Search** | Quick Open with recent files first (`⌘P`); a VS Code-style Search view (`⌘⇧F`) with include and exclude globs, saved excludes and replace; gitignored files findable on demand |
 | **Navigation** | Symbols, go to definition, references and call hierarchy through language servers started on demand |
 | **Small edits** | Syntax-coloured edit mode (`⌘E`) with VS Code's line keys: `⌘/` comment, `⌥↑↓` move, `⇧⌥↑↓` copy, `⇧⌘K` delete, `⌘]` / `⌘[` indent |
-| **Scratch notes** | `⌘N` opens an empty note for pasted text or quick notes: no name to pick, saved as you type to `~/.pxi/scratch` (outside every repo), empty ones removed on close; **Scratch: Open Note…** in the palette lists them |
+| **Scratch notes** | `⌘N` opens an empty note for pasted text or quick notes: no name to pick, saved as you type to `~/.pxi/scratch` (outside every repo), empty ones removed on close. The **Notes** pane in the right bar lists them and gives one a title; `⌘S` saves a note as a file and removes it from Notes |
 | **Terminal & processes** | Shells in the repo or any worktree (`⌃\``); what each session started, with ports, CPU, memory and Stop |
 | **Remote (SSH)** | Browse and read files on another machine over your SSH keys, read-only; saved and reconnected automatically |
 | **Look** | VS Code-style layout, themes, follows macOS light/dark, explorer indent guides, HTML and Markdown preview |

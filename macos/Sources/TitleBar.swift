@@ -148,6 +148,8 @@ final class PxiMessageRouter: NSObject, WKScriptMessageHandler {
             app.restartApp(nil)
         case "openFolder":
             wc.chooseFolder()
+        case "saveNote":
+            wc.saveNote(d) // NoteSave.swift
         case "waiting":
             Notifier.shared.setWaiting(d["count"] as? Int ?? 0, for: wc)
         default:

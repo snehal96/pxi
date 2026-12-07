@@ -42,6 +42,9 @@ has built on top of it, grouped by area. Newest work comes first in each group.
 
 ## Editing
 
+- **Notes pane.** A Notes icon in the right bar lists every scratch note; give one a
+  title, open it, or **Save as…**. `⌘S` in a note opens the Save dialog, and once the
+  file is saved the note is removed from Notes.
 - **Scratch notes.** `⌘N` opens an empty note for pasted text or quick notes, saved as
   you type to `~/.pxi/scratch`, outside every repo. **Scratch: Open Note…** in the
   palette lists them.

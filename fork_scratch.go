@@ -269,9 +269,112 @@ func pxiScratchNew() (string, error) {
 	return "", errors.New("too many notes")
 }
 
+// pxiScratchNameFor turns a title someone typed into a note's file name:
+// characters a name cannot hold become "-", and ".txt" is added when the title
+// names no extension. "" when nothing usable is left.
+func pxiScratchNameFor(title string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(title) {
+		switch {
+		case r < 128 && (r == ' ' || r == '.' || r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z'):
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	name := strings.Trim(b.String(), " .-_")
+	for strings.Contains(name, "..") {
+		name = strings.ReplaceAll(name, "..", ".")
+	}
+	if len(name) > 72 {
+		name = strings.TrimRight(name[:72], " .-_")
+	}
+	if name == "" {
+		return ""
+	}
+	if filepath.Ext(name) == "" {
+		name += ".txt"
+	}
+	if !pxiScratchName.MatchString(name) {
+		return ""
+	}
+	return name
+}
+
+// pxiScratchRename gives a note a title: its file is renamed, never over
+// another note.
+func pxiScratchRename(path, title string) (string, int, error) {
+	abs, virt, ok := pxiScratchResolve(path)
+	name := pxiScratchNameFor(title)
+	if !ok || name == "" {
+		return "", http.StatusBadRequest, errors.New("use letters, digits, spaces, dots, dashes or underscores")
+	}
+	to := filepath.Join(filepath.Dir(abs), name)
+	if to == abs {
+		return virt, 0, nil
+	}
+	if strings.EqualFold(to, abs) { // only the case changed (case-insensitive disk)
+		if err := os.Rename(abs, to); err != nil {
+			return "", http.StatusInternalServerError, err
+		}
+	} else {
+		if err := os.Link(abs, to); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return "", http.StatusConflict, errors.New("a note called " + name + " already exists")
+			}
+			return "", http.StatusInternalServerError, err
+		}
+		os.Remove(abs)
+	}
+	render.Evict(abs)
+	return pxiScratchPrefix + name, 0, nil
+}
+
+// pxiScratchSaveAs writes a note to a new file in the workspace and deletes
+// the note. This is the browser's ⌘S; the Mac app uses its own Save panel
+// (macos/Sources/NoteSave.swift). It never replaces a file.
+func (s *Server) pxiScratchSaveAs(path, dest string) (string, int, error) {
+	abs, _, ok := pxiScratchResolve(path)
+	if !ok {
+		return "", http.StatusBadRequest, errors.New("bad note")
+	}
+	to, rel, ok := s.safePath(dest)
+	if !ok || rel == "" || isGitInternalPath(rel) {
+		return "", http.StatusBadRequest, errors.New("choose a path inside this workspace")
+	}
+	if st, err := os.Stat(filepath.Dir(to)); err != nil || !st.IsDir() {
+		return "", http.StatusBadRequest, errors.New("folder " + filepath.ToSlash(filepath.Dir(rel)) + " does not exist")
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return "", http.StatusNotFound, errors.New("note not found")
+	}
+	f, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return "", http.StatusConflict, errors.New(rel + " already exists")
+	}
+	if err != nil {
+		return "", http.StatusInternalServerError, err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(to)
+		return "", http.StatusInternalServerError, err
+	}
+	os.Remove(abs)
+	render.Evict(abs)
+	s.ix.TouchPath(rel)
+	return rel, 0, nil
+}
+
 // handlePxiScratch: GET lists notes; POST {"action":"new"} creates one,
 // {"action":"drop","path"} removes a note only if it is empty (closing an
-// untouched ⌘N tab), so this endpoint can never delete what you wrote.
+// untouched ⌘N tab), {"action":"rename","path","title"} gives it a title, and
+// {"action":"saveas","path","dest"} moves it into the workspace. Nothing here
+// deletes a note's text except saving it somewhere else first.
 func (s *Server) handlePxiScratch(w http.ResponseWriter, r *http.Request) {
 	if !pxiScratchLocal(w, r) {
 		return
@@ -291,7 +394,7 @@ func (s *Server) handlePxiScratch(w http.ResponseWriter, r *http.Request) {
 	if !localPost(w, r) {
 		return
 	}
-	var b struct{ Action, Path string }
+	var b struct{ Action, Path, Title, Dest string }
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&b); err != nil {
 		fail(w, http.StatusBadRequest, "invalid json")
 		return
@@ -315,6 +418,20 @@ func (s *Server) handlePxiScratch(w http.ResponseWriter, r *http.Request) {
 			render.Evict(abs)
 		}
 		writeJSON(w, map[string]any{"ok": true})
+	case "rename":
+		p, code, err := pxiScratchRename(b.Path, b.Title)
+		if err != nil {
+			fail(w, code, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"path": p})
+	case "saveas":
+		rel, code, err := s.pxiScratchSaveAs(b.Path, b.Dest)
+		if err != nil {
+			fail(w, code, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"path": rel})
 	default:
 		fail(w, http.StatusBadRequest, "unknown action")
 	}
