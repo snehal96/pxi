@@ -1,0 +1,39 @@
+CHANGELOG.md
+  s_1e5034dd259c2e::t_301d24eec24af0 45-47
+README.md
+  s_1e5034dd259c2e::t_56a3d9230c9fdf 125
+fork_scratch.go
+  s_1e5034dd259c2e::t_dd70b640d67b6f 272-372,375-377,397,421-434
+fork_scratch_saveas_test.go
+  s_1e5034dd259c2e::t_0230e463f51f64 1-78
+macos/Sources/NoteSave.swift
+  s_1e5034dd259c2e::t_1129b346035070 1-41
+macos/Sources/TitleBar.swift
+  s_1e5034dd259c2e::t_9636816d88fc5a 151-152
+web/pxi/notes.js
+  s_1e5034dd259c2e::t_a6654e4706b458 1-206
+web/pxi/shell.css
+  s_1e5034dd259c2e::t_e80b3e10cce7a5 603-618
+web/src/inspector.js
+  s_1e5034dd259c2e::t_bdba43dcb761cc 46
+web/src/pxi-scratch.js
+  s_1e5034dd259c2e::t_a0bd6be0abd6af 7-12,14,16-17,19,36,54,57-105,107,109,116,118,127-135,153
+web/src/pxi-shell.js
+  s_1e5034dd259c2e::t_eadfcef28b30e3 41,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a07e747da06d79790c8563e43c741bc428711fa",
+  "prompts": {},
+  "sessions": {
+    "s_1e5034dd259c2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_1e5034dd259c2e",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
