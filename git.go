@@ -793,7 +793,7 @@ func gitAheadBehind(root string) (ahead, behind int, hasUpstream bool) {
 		}
 
 		if gitRemoteURL(root, "") != "" {
-			if out, err := gitCmdFor(info, root, "rev-list", "--count", "HEAD").Output(); err == nil {
+			if out, err := gitCmdFor(info, root, "rev-list", "--count", "HEAD", "--not", "--remotes").Output(); err == nil { // fork: count only commits no remote has (fork_git_ahead_test.go)
 				c, _ := strconv.Atoi(strings.TrimSpace(string(out)))
 				if c > 0 {
 					return c, 0, false
