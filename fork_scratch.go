@@ -370,10 +370,51 @@ func (s *Server) pxiScratchSaveAs(path, dest string) (string, int, error) {
 	return rel, 0, nil
 }
 
+// pxiScratchTrash deletes a note by moving it to the macOS Trash (~/.Trash),
+// so it can be put back from there; an empty note is simply removed. Where
+// there is no Trash folder the note is removed.
+func pxiScratchTrash(path string) (string, error) {
+	abs, _, ok := pxiScratchResolve(path)
+	if !ok {
+		return "", errors.New("bad note")
+	}
+	st, err := os.Lstat(abs)
+	if err != nil {
+		return "", errors.New("note not found")
+	}
+	render.Evict(abs)
+	home, _ := os.UserHomeDir()
+	trash := filepath.Join(home, ".Trash")
+	if st.Size() > 0 {
+		if ts, err := os.Stat(trash); err == nil && ts.IsDir() {
+			name := filepath.Base(abs)
+			ext := filepath.Ext(name)
+			for n := 1; n <= 1000; n++ {
+				to := filepath.Join(trash, name)
+				if n > 1 {
+					to = filepath.Join(trash, fmt.Sprintf("%s %d%s", strings.TrimSuffix(name, ext), n, ext))
+				}
+				if _, err := os.Lstat(to); err == nil {
+					continue
+				}
+				if err := os.Rename(abs, to); err == nil {
+					return "trash", nil
+				}
+				break
+			}
+		}
+	}
+	if err := os.Remove(abs); err != nil {
+		return "", err
+	}
+	return "removed", nil
+}
+
 // handlePxiScratch: GET lists notes; POST {"action":"new"} creates one,
 // {"action":"drop","path"} removes a note only if it is empty (closing an
 // untouched ⌘N tab), {"action":"rename","path","title"} gives it a title, and
-// {"action":"saveas","path","dest"} moves it into the workspace. Nothing here
+// {"action":"saveas","path","dest"} moves it into the workspace, and
+// {"action":"delete","path"} moves it to the Trash (the Notes pane's Delete). Nothing here
 // deletes a note's text except saving it somewhere else first.
 func (s *Server) handlePxiScratch(w http.ResponseWriter, r *http.Request) {
 	if !pxiScratchLocal(w, r) {
@@ -425,6 +466,13 @@ func (s *Server) handlePxiScratch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, map[string]any{"path": p})
+	case "delete":
+		where, err := pxiScratchTrash(b.Path)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "where": where})
 	case "saveas":
 		rel, code, err := s.pxiScratchSaveAs(b.Path, b.Dest)
 		if err != nil {

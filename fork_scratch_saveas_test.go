@@ -75,4 +75,24 @@ func TestPxiScratchTitleAndSaveAs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "NDA plan- v2-draft.txt")); err == nil {
 		t.Fatal("the note was kept after Save As")
 	}
+
+	// Delete: a note with text goes to the Trash (twice the same name: both
+	// kept), an empty one is removed, and nothing outside the notes is touched.
+	os.MkdirAll(filepath.Join(home, ".Trash"), 0o700)
+	for i := 0; i < 2; i++ {
+		os.WriteFile(filepath.Join(dir, "todo.md"), []byte("keep me\n"), 0o600)
+		if code, body := post(`{"action":"delete","path":"@scratch/todo.md"}`); code != 200 || !strings.Contains(body, `"trash"`) {
+			t.Fatalf("delete: %d %s", code, body)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(home, ".Trash", "todo 2.md")); err != nil || string(b) != "keep me\n" {
+		t.Fatalf("trashed copy: %q %v", b, err)
+	}
+	post(`{"action":"new"}`)
+	if code, body := post(`{"action":"delete","path":"@scratch/Untitled-1.txt"}`); code != 200 || !strings.Contains(body, `"removed"`) {
+		t.Fatalf("delete empty: %d %s", code, body)
+	}
+	if code, _ := post(`{"action":"delete","path":"@scratch/../../.ssh/id_rsa"}`); code != 400 {
+		t.Fatalf("delete outside notes: %d", code)
+	}
 }

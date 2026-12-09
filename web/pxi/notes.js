@@ -50,6 +50,7 @@ async function draw() {
       '<span class="pxi-note-acts">' +
         '<button class="mini" data-act="rename" title="Give this note a title">Title</button>' +
         '<button class="mini" data-act="saveas" title="Save as a file (⌘S); the note is then removed">Save as…</button>' +
+        '<button class="mini" data-act="delete" title="Move this note to the Trash">Delete</button>' +
       '</span>' +
     '</div>').join('');
 }
@@ -83,6 +84,7 @@ function onClick(e) {
   if (!row) return;
   if (act === 'rename') return renameStart(row);
   if (act === 'saveas') return saveAs(row.dataset.path);
+  if (act === 'delete') return remove(row.dataset.path);
   if (e.target.closest('.pxi-note-open')) L.openFile(row.dataset.path);
 }
 
@@ -132,6 +134,23 @@ async function rename(path, title) {
   const wasActive = L.doc_()?.path === path;
   for (const i of open) L.closeTab(i);
   if (open.length && wasActive) await L.openFile(j.path, { view: 'source' });
+}
+
+// Delete: the note goes to the Trash (an empty one is just removed), and its
+// open tabs close without saving it back.
+async function remove(path) {
+  for (const i of tabsOf(path)) {
+    L.scrTimers.delete(path);
+    if (L.S.tabs[i]) L.S.tabs[i].editContent = null;
+    L.closeTab(i);
+  }
+  try {
+    const j = await L.apiPostJson('/api/pxi/scratch', { action: 'delete', path });
+    L.showToast('✓', j.where === 'trash' ? 'Note moved to the Trash.' : 'Note deleted.');
+  } catch (err) {
+    L.showToast('!', 'Could not delete: ' + (err.message || 'unknown error'));
+  }
+  draw();
 }
 
 // ⌘S in a note: Save As. The note's text is written first, so what is saved

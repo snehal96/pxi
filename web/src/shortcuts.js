@@ -265,7 +265,7 @@ export function initShortcuts() {
     // Select all takes the open file only, never the sidebar or status bar around it.
     const plainMod = mod && !e.shiftKey && !e.altKey;
     if (plainMod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); if (previewing()) selectPreview(); else selectAll(); return; }
-    if (plainMod && (e.key === 'c' || e.key === 'C')) {
+    if (plainMod && (e.key === 'c' || e.key === 'C') && !window.webkit?.messageHandlers?.pxi) { // fork: the Mac app copies the native way (Edit > Copy)
       if (copySelectAll()) { e.preventDefault(); return; }
       const info = getSelectedRangeInfo();
       if (info) {
