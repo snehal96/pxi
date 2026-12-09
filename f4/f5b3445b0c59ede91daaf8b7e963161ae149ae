@@ -1,0 +1,23 @@
+macos/Sources/TitleBar.swift
+  s_ab2ec5fd1bbd2e::t_4f0460ca2b4ae7 151-160
+web/src/pxi-native.js
+  s_ab2ec5fd1bbd2e::t_55bd75f1ad48ce 16-22
+web/src/ui.js
+  s_ab2ec5fd1bbd2e::t_4fd5a623318cc2 72,100-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f4f5b3445b0c59ede91daaf8b7e963161ae149ae",
+  "prompts": {},
+  "sessions": {
+    "s_ab2ec5fd1bbd2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_ab2ec5fd1bbd2e",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
