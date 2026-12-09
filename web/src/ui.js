@@ -69,6 +69,7 @@ export function flashActionSuccess(el, text = 'Done', duration = 1200) {
 
 export async function copyToClipboard(text, notify = 'Copied', triggerEl = null) {
   let ok = false;
+  if (window.pxiNativeCopy?.(text)) ok = true; else // fork: the Mac app writes the clipboard itself (pxi-native.js)
   try {
     await navigator.clipboard.writeText(text);
     ok = true;
@@ -96,7 +97,8 @@ export async function copyToClipboard(text, notify = 'Copied', triggerEl = null)
 
 export async function copyRichToClipboard(plainText, htmlText, notify = 'Copied', triggerEl = null) {
   let ok = false;
-  if (htmlText && navigator.clipboard && window.ClipboardItem) {
+  if (window.pxiNativeCopy?.(plainText, htmlText)) ok = true; // fork: the Mac app writes the clipboard itself (pxi-native.js)
+  if (!ok && htmlText && navigator.clipboard && window.ClipboardItem) {
     try {
       const textBlob = new Blob([plainText], { type: 'text/plain' });
       const htmlBlob = new Blob([htmlText], { type: 'text/html' });

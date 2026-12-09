@@ -13,6 +13,13 @@ import { openClaude } from './pxi-claude.js';
 export function initNative() {
   const bridge = window.webkit?.messageHandlers?.pxi;
   if (!bridge) return; // a browser, not the Mac app
+  // ⌘C and px0's Copy buttons: the app writes the clipboard (TitleBar.swift).
+  // WebKit's own clipboard API can refuse a write inside the app's window.
+  window.pxiNativeCopy = (text, html) => {
+    if (typeof text !== 'string') return false;
+    bridge.postMessage({ type: 'copy', text, html: typeof html === 'string' ? html : '' });
+    return true;
+  };
   window.pxiNative = {
     back: () => go(-1),
     forward: () => go(1),

@@ -148,6 +148,16 @@ final class PxiMessageRouter: NSObject, WKScriptMessageHandler {
             app.restartApp(nil)
         case "openFolder":
             wc.chooseFolder()
+        case "copy":
+            // Only pxi's own page, never a frame inside it (an HTML preview).
+            guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url, app.isPx0(url),
+                  let text = d["text"] as? String, text.utf8.count <= 64 << 20 else { break }
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            if let html = d["html"] as? String, !html.isEmpty, html.utf8.count <= 64 << 20 {
+                pb.setString(html, forType: .html)
+            }
         case "saveNote":
             wc.saveNote(d) // NoteSave.swift
         case "waiting":
