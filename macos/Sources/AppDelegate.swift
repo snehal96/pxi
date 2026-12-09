@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for w in windows where w !== except { w.webView.pageZoom = zoom }
     }
 
-    private var frontController: BrowserWindowController? {
+    var frontController: BrowserWindowController? { // also NoteSave.swift
         windows.first { $0.window?.isKeyWindow == true } ?? windows.last
     }
 

@@ -59,6 +59,7 @@ enum MainMenu {
         m.addItem(item("New Window", #selector(AppDelegate.newDocumentWindow(_:)), "n", [.command, .shift], target: d))
         m.addItem(item("New Tab", #selector(AppDelegate.newTab(_:)), "t", target: d))
         m.addItem(item("Open Folder…", #selector(AppDelegate.openFolder(_:)), "o", target: d))
+        m.addItem(item("Save Note As…", #selector(AppDelegate.saveNoteAs(_:)), "s", target: d))
         m.addItem(.separator())
         m.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         return m

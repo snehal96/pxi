@@ -10,6 +10,14 @@ let L = null;          // what pxi-scratch.js hands over (api, tabs, the pane…
 let notesOn = false;   // the pane is the right inspector's current tab
 let notesTimer = 0;
 
+const ICON = {
+  title: '<path d="M3 13h2.5L13 5.5 10.5 3 3 10.5z"/><path d="M9.5 4l2.5 2.5"/>',
+  save: '<path d="M3 2.5h8l2.5 2.5v8.5h-10.5z"/><path d="M5.5 2.5v3.5h5v-3.5M5.5 13.5v-4h5v4"/>',
+  trash: '<path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4.5M9.3 7v4.5"/>',
+};
+const icon = (act, label, paths) => '<button class="pxi-note-btn" data-act="' + act + '" title="' + label + '" aria-label="' + label + '">' +
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg></button>';
+
 const untitled = n => /^Untitled-\d+\.txt$/.test(n.name);
 const label = n => untitled(n) ? (n.title || 'Empty note') : n.name.replace(/\.txt$/, '');
 
@@ -48,9 +56,9 @@ async function draw() {
       '</button>' +
       '<span class="pxi-note-when">' + esc(ago(n.mtime)) + '</span>' +
       '<span class="pxi-note-acts">' +
-        '<button class="mini" data-act="rename" title="Give this note a title">Title</button>' +
-        '<button class="mini" data-act="saveas" title="Save as a file (⌘S); the note is then removed">Save as…</button>' +
-        '<button class="mini" data-act="delete" title="Move this note to the Trash">Delete</button>' +
+        icon('rename', 'Give this note a title', ICON.title) +
+        icon('saveas', 'Save as a file (⌘S); the note is then removed', ICON.save) +
+        icon('delete', 'Move this note to the Trash', ICON.trash) +
       '</span>' +
     '</div>').join('');
 }

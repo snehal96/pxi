@@ -612,7 +612,11 @@ body.pxi-wt-tab .pxi-reject-form .diff-hunk-btn { display: inline-block !importa
 .pxi-note-title { font: 13px var(--ui); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pxi-note-sub { font: 11.5px var(--ui); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pxi-note-when { font: 11px var(--ui); color: var(--dim); white-space: nowrap; }
-.pxi-note-acts { grid-column: 1 / -1; display: none; gap: 6px; padding-top: 4px; }
+.pxi-note-acts { grid-column: 1 / -1; display: none; justify-content: flex-start; gap: 2px; padding-top: 3px; margin-left: -4px; }
+.pxi-note-btn { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; }
+.pxi-note-btn:hover { color: var(--fg); background: var(--bg2); }
+.pxi-note-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; color: var(--fg); }
+.pxi-note-btn[data-act="delete"]:hover { color: var(--red, #e06c75); }
 .pxi-note:hover .pxi-note-acts, .pxi-note:focus-within .pxi-note-acts { display: flex; }
 .pxi-note-input { font: 13px var(--ui); color: var(--fg); background: var(--pxi-input-bg-); border: 1px solid var(--accent); border-radius: 3px; padding: 2px 6px; min-width: 0; }
 .pxi-notes-bar .inspector-sym-title { font: 12px var(--ui); font-weight: 400; color: var(--dim); }

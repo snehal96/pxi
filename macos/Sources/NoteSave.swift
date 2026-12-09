@@ -39,3 +39,12 @@ extension BrowserWindowController {
         }
     }
 }
+
+extension AppDelegate {
+    /// File > Save Note As… (⌘S): the same Save panel, for when the page does
+    /// not get ⌘S itself. The page answers only when a scratch note is open
+    /// (web/src/pxi-scratch.js window.pxiNotesSaveAs).
+    @objc func saveNoteAs(_ sender: Any?) {
+        frontController?.webView.evaluateJavaScript("window.pxiNotesSaveAs ? window.pxiNotesSaveAs() : false") { _, _ in }
+    }
+}

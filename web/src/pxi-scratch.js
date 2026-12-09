@@ -124,6 +124,8 @@ export function initScratch() {
     e.stopPropagation();
     scrNewNote();
   }, true);
+  // The Mac app's File > Save Note As… (⌘S), in case the page doesn't get ⌘S.
+  window.pxiNotesSaveAs = () => { const d = doc_(); if (!scrIs(d)) return false; scrSaveAs(d.path); return true; };
   // ⌘S in a note is Save As (edit mode's own ⌘S would save the note in place).
   addEventListener('keydown', e => {
     if (!e[MOD] || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
