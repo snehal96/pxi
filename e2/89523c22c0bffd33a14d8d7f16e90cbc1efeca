@@ -1,0 +1,25 @@
+fork_scratch.go
+  s_ad3ea149a0bd1a::t_fe04b44175afbb 373-412,416-417,469-475
+fork_scratch_saveas_test.go
+  s_ad3ea149a0bd1a::t_512407e11a6f19 78-97
+web/pxi/notes.js
+  s_ad3ea149a0bd1a::t_d4c50e13f159c9 53,87,139-155
+web/src/shortcuts.js
+  s_ad3ea149a0bd1a::t_cbe112fc3953e4 268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e289523c22c0bffd33a14d8d7f16e90cbc1efeca",
+  "prompts": {},
+  "sessions": {
+    "s_ad3ea149a0bd1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_ad3ea149a0bd1a",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
