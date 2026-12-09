@@ -1,0 +1,29 @@
+macos/Sources/AppDelegate.swift
+  s_92146b9bf445ef::t_a5fa3ccd877b9a 101
+macos/Sources/MainMenu.swift
+  s_92146b9bf445ef::t_c7f8e76b38ea0f 62
+macos/Sources/NoteSave.swift
+  s_92146b9bf445ef::t_476cb987cb0420 42-50
+web/pxi/notes.js
+  s_92146b9bf445ef::t_40cdc504200070 13-20,59-61
+web/pxi/shell.css
+  s_92146b9bf445ef::t_690b601923ba68 615-619
+web/src/pxi-scratch.js
+  s_92146b9bf445ef::t_fcd928098bc561 127-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a55970150fbf6619d6a26900f5256ed765bf44f8",
+  "prompts": {},
+  "sessions": {
+    "s_92146b9bf445ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_92146b9bf445ef",
+        "model": "unknown"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
