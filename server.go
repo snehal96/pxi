@@ -1542,6 +1542,9 @@ func setRawHeaders(w http.ResponseWriter, rel string) {
 }
 
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
+	if s.pxiRaw(w, r) { // fork: fork_raw.go, a file in another worktree or on an SSH remote
+		return
+	}
 	if pxiIsScratchPath(r.URL.Query().Get("path")) { // fork: fork_scratch.go
 		handlePxiScratchRaw(w, r)
 		return
