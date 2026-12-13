@@ -39,6 +39,8 @@ has built on top of it, grouped by area. Newest work comes first in each group.
 - **Review walkthrough.** Readable cards, rules for Python and TypeScript, per
   worktree, working inside px0's redesigned Review mode.
 - **Edit from the Worktrees view.** Editing a file there edits the right checkout.
+- **Whole file from the Worktrees view.** `⌥`-click a changed file, or right-click →
+  Open File, to read all of it rather than its diff.
 
 ## Editing
 
@@ -77,8 +79,17 @@ has built on top of it, grouped by area. Newest work comes first in each group.
 ## Mac app
 
 - **Native app** around one Go binary in a WKWebView, with a VS Code-style title bar.
-- **Windows and tabs.** New Window, native window tabs, Restart pxi and Reload Window.
+- **Windows and tabs.** New Window, native window tabs, Reload Window, and Restart Window
+  (`⇧⌥⌘R`), which restarts one window and its folder's server and leaves the rest alone.
 - **Comes back after sleep.** The workspace reconnects on its own.
+- **Update notice.** When a newer release is out, an Update button in the title bar
+  and a notification; Install and Restart downloads and checks it, then restarts into
+  it with the same windows. Skip This Version, or pxi → Check for Updates….
+- **Selecting and copying code.** `⌘A` and copy work in files opened from other worktrees
+  and SSH remotes. A drag stays in the code (past the last line of a
+  short file such as `.env` it runs to the end, and never takes the sidebar or status
+  bar with it); line numbers stay out of copies; a selection scrolled out of view
+  still copies its own lines; `⌘C` with nothing selected keeps the clipboard.
 - **Open Folder…** uses the Finder folder picker.
 - **One-command install** that fetches Xcode tools, Homebrew, Go and Bun, then builds
   and opens pxi.

@@ -6,8 +6,12 @@
 curl -fsSL https://raw.githubusercontent.com/snehal96/pxi/master/macos/get.sh | bash
 ```
 
-This puts the latest pxi.app in `/Applications` and opens it. Run it again to update,
-then **pxi → Restart pxi** (`⇧⌥⌘R`). To build from source instead, see the
+This puts the latest pxi.app in `/Applications` and opens it. When a newer release is
+out, pxi says so: an **Update** button in the title bar and a Mac notification. Click
+either, or **pxi → Install pxi <version>…**, then **Install and Restart**: pxi downloads
+it, checks it and restarts with the same windows (it asks first if a window has unsaved
+edits). **Skip This Version** hides the button until the next release. pxi checks once
+a day; **pxi → Check for Updates…** checks now. To build from source instead, see the
 [README](../../README.md#install).
 
 pxi finds `git`, `gh` and `claude` the way your terminal does: it starts with your

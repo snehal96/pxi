@@ -39,12 +39,15 @@ function palKeys(list, box) {
   }
 }
 
-// Reload Window reloads the page (keeps the server and its terminals); Restart,
-// in the Mac app only, restarts the app and its server and reopens the windows.
+// Reload Window reloads the page (keeps the server and its terminals). In the
+// Mac app only: Restart Window gives this window a fresh page and its folder a
+// fresh server; Restart All Windows restarts the app and reopens every window.
 function palAddWindowCommands() {
   const native = window.webkit?.messageHandlers?.pxi;
   COMMANDS.push({ name: 'Developer: Reload Window' + (native ? ' (⌥⌘R)' : ''), run: () => location.reload() });
-  if (native) COMMANDS.push({ name: 'Developer: Restart pxi (⇧⌥⌘R)', run: () => native.postMessage({ type: 'restart' }) });
+  if (!native) return;
+  COMMANDS.push({ name: 'Developer: Restart Window (⇧⌥⌘R)', run: () => native.postMessage({ type: 'restartWindow' }) });
+  COMMANDS.push({ name: 'Developer: Restart All Windows', run: () => native.postMessage({ type: 'restart' }) });
 }
 
 export function initPxiPalette() {

@@ -19,6 +19,11 @@ final class PxServer {
     private(set) var owned = false
     let logURL: URL
 
+    /// Called (off the main thread) if the server the app started exits on its own.
+    var onCrash: (() -> Void)?
+    private var stopping = false
+    private(set) var startedAt = Date.distantPast
+
     private let binary: URL
 
     init() {
@@ -36,6 +41,10 @@ final class PxServer {
             return .success(url)
         }
 
+        // The last run's log is kept, so a restart after a crash does not erase why.
+        let lastLog = logURL.deletingLastPathComponent().appendingPathComponent("pxi.previous.log")
+        try? FileManager.default.removeItem(at: lastLog)
+        try? FileManager.default.moveItem(at: logURL, to: lastLog)
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
         guard let log = try? FileHandle(forWritingTo: logURL) else {
             return .failure("Cannot write the log at \(logURL.path).")
@@ -61,6 +70,15 @@ final class PxServer {
             if let url = Self.runningWorkbench(lock: lock) {
                 // Ours unless the server exited because another workbench won the race.
                 owned = p.isRunning
+                startedAt = Date()
+                if owned {
+                    p.terminationHandler = { [weak self] p in
+                        // Status 0: it found another workbench running and left it to serve.
+                        guard let self, !self.stopping,
+                              p.terminationReason == .uncaughtSignal || p.terminationStatus != 0 else { return }
+                        self.onCrash?()
+                    }
+                }
                 return .success(url)
             }
             if !p.isRunning {
@@ -74,6 +92,7 @@ final class PxServer {
     /// Stops the workbench if the app started it. The server handles SIGTERM by stopping
     /// every workspace and removing PR checkouts, so it gets a moment for that.
     func stop() {
+        stopping = true
         guard owned, let p = process, p.isRunning else { return }
         p.terminate()
         let deadline = Date().addingTimeInterval(3)

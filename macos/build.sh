@@ -51,7 +51,8 @@ cp "$TMP/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/THIRD-PARTY-LICENSE-px0"
 # The Codex plugin and Gemini CLI extension, matched to this pxi (docs/pxi/agents.md).
 cp -R "$ROOT/agents" "$APP/Contents/Resources/agents"
-sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" "$MAC/Info.plist" > "$APP/Contents/Info.plist"
+# PXI_UPDATES=auto (the release workflow): check for new releases by itself (Updater.swift).
+sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" -e "s/__UPDATES__/${PXI_UPDATES:-manual}/" "$MAC/Info.plist" > "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP/Contents/Resources/pxi"
 codesign --force --sign - "$APP"
 
@@ -62,6 +63,6 @@ if [ "${1:-}" = "--install" ]; then
   cp -R "$APP" /Applications/pxi.app
   echo "Installed /Applications/pxi.app"
   if pgrep -xq pxi; then
-    echo "pxi is running the old version: quit it (Cmd+Q) and open it again, or use pxi > Restart pxi."
+    echo "pxi is running the old version: quit it (Cmd+Q) and open it again, or use pxi > Restart All Windows."
   fi
 fi

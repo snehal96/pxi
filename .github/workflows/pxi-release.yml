@@ -43,6 +43,8 @@ jobs:
 
       - name: Build pxi.app
         run: macos/build.sh
+        env:
+          PXI_UPDATES: auto # tells users of this build when a newer release is out
 
       - name: Package
         run: |

@@ -37,6 +37,9 @@ enum MainMenu {
         let m = NSMenu(title: "pxi")
         let d = NSApp.delegate as AnyObject?
         m.addItem(item("About pxi", #selector(AppDelegate.showAbout(_:)), target: d))
+        let updates = item("Check for Updates…", #selector(Updater.menuAction(_:)), target: Updater.shared)
+        Updater.shared.menuItem = updates // Updater.swift renames it when a new version is out
+        m.addItem(updates)
         m.addItem(.separator())
         let services = NSMenu(title: "Services")
         let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
@@ -48,7 +51,8 @@ enum MainMenu {
         m.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         m.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
         m.addItem(.separator())
-        m.addItem(item("Restart pxi", #selector(AppDelegate.restartApp(_:)), "r", [.command, .option, .shift], target: d))
+        m.addItem(item("Restart Window", #selector(BrowserWindowController.restartWindow(_:)), "r", [.command, .option, .shift]))
+        m.addItem(item("Restart All Windows", #selector(AppDelegate.restartApp(_:)), target: d))
         m.addItem(item("Quit pxi", #selector(NSApplication.terminate(_:)), "q"))
         return m
     }

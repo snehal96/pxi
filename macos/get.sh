@@ -34,7 +34,7 @@ rm -rf /Applications/pxi.app
 ditto "$TMP/pxi.app" /Applications/pxi.app
 
 if [ "$running" = 1 ]; then
-  say "Updated. pxi is still running the old version: use pxi > Restart pxi (Shift+Option+Cmd+R)."
+  say "Updated. pxi is still running the old version: use pxi > Restart All Windows."
 else
   open -a /Applications/pxi.app
   say "Done. Run the same command again to update."

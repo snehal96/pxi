@@ -13,7 +13,7 @@
 | `⌥K` | Send the selected lines to Claude with a comment |
 | `⌃\`` / `⌃⇧\`` | Toggle the terminal / open another one |
 | `⌥⌘R` | Reload window |
-| `⇧⌥⌘R` | Restart pxi |
+| `⇧⌥⌘R` | Restart window: a fresh page and folder server, other windows untouched |
 | `⌘=` / `⌘-` / `⌘0` | Zoom |
 
 ## Commands (`⌘⇧P`)
@@ -22,7 +22,9 @@
 |---|---|
 | Review: Set Checkpoint / Clear Checkpoint | [Review checkpoint](review.md#review-checkpoint) |
 | Preferences: Theme Follows macOS Light/Dark | Switch between pxi-light and pxi-dark with the system |
-| Developer: Reload Window / Restart pxi | Reload the page / restart the app and its server |
+| Developer: Reload Window | Reload the page |
+| Developer: Restart Window | Restart this window and its folder's server. If another window shows the same folder, only the page restarts |
+| Developer: Restart All Windows | Restart the app, its servers and every window |
 
 ## From px0
 

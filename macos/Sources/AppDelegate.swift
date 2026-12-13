@@ -12,8 +12,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.build()
         _ = Notifier.shared // its delegate must be set before a notification click launches us
+        Updater.shared.start()
         let wc = newWindow()
         wc.showStatus("Starting pxi…")
+        server.onCrash = { [weak self] in DispatchQueue.main.async { self?.serverCrashed() } }
+        startServer()
+    }
+
+    /// The server went away under us: start another. One that dies again at
+    /// once is left alone, so a broken server does not restart forever.
+    private func serverCrashed() {
+        guard Date().timeIntervalSince(server.startedAt) > 10 else {
+            let a = NSAlert() // not over the pages: one may hold unsaved edits to copy out
+            a.messageText = "The pxi server stopped"
+            a.informativeText = "It stopped twice in a row. Choose pxi > Restart All Windows to try again; ~/Library/Logs/pxi has the details."
+            a.runModal()
+            return
+        }
         startServer()
     }
 
@@ -24,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let url):
+                    let before = self.baseURL // set only when the server crashed and came back
                     self.baseURL = url
                     self.startError = nil
                     if self.windows.isEmpty { _ = self.newWindow() }
@@ -35,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         w.load(restore.isEmpty ? url : restore.removeFirst())
                     }
                     for extra in restore { self.newWindow().load(extra) }
+                    if let before { self.windows.forEach { $0.serverRestarted(from: before, to: url) } }
                     self.flushTargets()
                 case .failure(let message):
                     self.startError = message
@@ -49,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Windows
 
     @discardableResult
-    func newWindow(configuration: WKWebViewConfiguration? = nil, tabbedWith parent: NSWindow? = nil) -> BrowserWindowController {
+    func newWindow(configuration: WKWebViewConfiguration? = nil, tabbedWith parent: NSWindow? = nil, showing page: URL? = nil) -> BrowserWindowController {
         let wc = BrowserWindowController(app: self, configuration: configuration)
         windows.append(wc)
         if let parent, let w = wc.window {
@@ -63,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 w.setFrameTopLeftPoint(w.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
             }
         }
-        if configuration == nil, let baseURL { wc.load(baseURL) }
+        if configuration == nil, let url = page ?? baseURL { wc.load(url) }
         return wc
     }
 
@@ -99,7 +116,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     var frontController: BrowserWindowController? { // also NoteSave.swift
-        windows.first { $0.window?.isKeyWindow == true } ?? windows.last
+        // No key window while pxi is in the background (a folder dropped on the
+        // Dock icon): then the window on top, not the newest one.
+        windows.first { $0.window?.isKeyWindow == true }
+            ?? NSApp.orderedWindows.lazy.compactMap { w in self.windows.first { $0.window === w } }.first
+            ?? windows.last
     }
 
     // MARK: - Opening folders: File > Open, Finder "Open With", dropping on the Dock icon, `open -a pxi <dir>`
@@ -210,6 +231,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
+            // All windows minimized: bring one back instead of adding another.
+            if let w = frontController?.window {
+                w.deminiaturize(nil)
+                w.makeKeyAndOrderFront(nil)
+                return false
+            }
             let wc = newWindow()
             if let startError { wc.showStatus("pxi did not start.\n\n\(startError)", isError: true, logURL: server.logURL) }
         }
@@ -220,27 +247,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let open = windows
         if open.isEmpty { return .terminateNow }
         var remaining = open.count
-        var dirty = false
+        var dirty = false, stuck = false
         for w in open {
-            w.hasUnsavedWork { d in
-                dirty = dirty || d
+            w.checkLeaving { r in
+                dirty = dirty || r == .unsaved
+                stuck = stuck || r == .stuck
                 remaining -= 1
-                if remaining == 0 { self.finishTerminate(dirty: dirty) }
+                if remaining == 0 { self.finishTerminate(dirty: dirty, stuck: stuck) }
             }
         }
         return .terminateLater
     }
 
-    private func finishTerminate(dirty: Bool) {
-        guard dirty else { return NSApp.reply(toApplicationShouldTerminate: true) }
+    private func finishTerminate(dirty: Bool, stuck: Bool) {
+        guard dirty || stuck else { return NSApp.reply(toApplicationShouldTerminate: true) }
         let a = NSAlert()
         a.messageText = restarting ? "Restart pxi?" : "Quit pxi?"
-        a.informativeText = "A window has unsaved edits, or an agent is still changing files. \(restarting ? "Restarting" : "Quitting") loses the unsaved edits."
+        a.informativeText = dirty
+            ? "A window has unsaved edits, or an agent is still changing files. \(restarting ? "Restarting" : "Quitting") loses the unsaved edits."
+            : "A window is not responding. Any unsaved edits in it will be lost."
         a.addButton(withTitle: restarting ? "Restart" : "Quit")
         a.addButton(withTitle: "Cancel")
         a.buttons.first?.hasDestructiveAction = true
         let ok = a.runModal() == .alertFirstButtonReturn
-        if !ok { restarting = false }
+        if !ok {
+            restarting = false
+            if let u = update { update = nil; Updater.shared.installCancelled(discarding: u) }
+        }
         NSApp.reply(toApplicationShouldTerminate: ok)
     }
 
@@ -254,6 +287,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil) // asks first if there is unsaved work
     }
 
+    /// A downloaded, checked pxi.app (Updater.swift) that replaces this one on restart.
+    private var update: URL?
+
+    func restartApp(installing app: URL) {
+        update = app
+        restartApp(nil)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         if restarting {
             // Each window's page, relative to the server, reopened after the restart.
@@ -264,7 +305,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(pages, forKey: Self.restoreKey)
         }
         server.stop()
-        if restarting {
+        if restarting, let update {
+            Updater.relaunch(into: update)
+        } else if restarting {
             // Relaunch once this process has gone.
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")

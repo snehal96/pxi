@@ -16,15 +16,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func notify(title: String, body: String, session: String, where: String, from wc: BrowserWindowController) {
+        post(title: title, body: body, id: "pxi-\(session)-\(Date().timeIntervalSince1970)", thread: session,
+             info: ["session": session, "where": `where`, "window": "\(ObjectIdentifier(wc).hashValue)"])
+    }
+
+    func post(title: String, body: String, id: String, thread: String = "", info: [String: String]) {
         let center = UNUserNotificationCenter.current()
         let post = {
             let c = UNMutableNotificationContent()
             c.title = title
             c.body = body
             c.sound = .default
-            c.threadIdentifier = session
-            c.userInfo = ["session": session, "where": `where`, "window": "\(ObjectIdentifier(wc).hashValue)"]
-            center.add(UNNotificationRequest(identifier: "pxi-\(session)-\(Date().timeIntervalSince1970)", content: c, trigger: nil))
+            c.threadIdentifier = thread
+            c.userInfo = info
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
         }
         if asked { post(); return }
         center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
@@ -59,6 +64,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        if info["update"] != nil { // Updater.swift: a new pxi is out
+            DispatchQueue.main.async { Updater.shared.showPrompt() }
+            return done()
+        }
         let session = info["session"] as? String ?? ""
         let place = info["where"] as? String ?? ""
         let win = info["window"] as? String ?? ""

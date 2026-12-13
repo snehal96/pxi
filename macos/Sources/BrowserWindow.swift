@@ -3,17 +3,23 @@ import WebKit
 
 /// One pxi window: a WKWebView showing the pxi UI, with the browser behaviours it
 /// relies on (dialogs, new tabs, leave-page warnings) done natively.
-final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     let webView: WKWebView
     private let loading = LoadingView()
     private var titleObservation: NSKeyValueObservation?
     private var closeConfirmed = false
+    private var checkingClose = false
+    private var leaveConfirmed = false // the user chose Leave; until the next page arrives
+    private var downloadDestination: URL?
+    private let openedByPage: Bool // window.open: shares its opener's page process
+    var restartAsked = false, restartingPage = false // WindowRestart.swift
     weak var app: AppDelegate?
     private(set) var titleBar: TitleBar!
 
     /// - configuration: WebKit's own, when it asks for a window (window.open).
     init(app: AppDelegate, configuration: WKWebViewConfiguration? = nil) {
         self.app = app
+        openedByPage = configuration != nil
         let config = configuration ?? BrowserWindowController.baseConfiguration()
         webView = WKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground") // no white flash in dark themes
@@ -77,12 +83,45 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     // MARK: - Loading
 
     func load(_ url: URL) {
+        askBeforeLeaving { [weak self] in
+            self?.loading.show(message: nil)
+            self?.webView.load(URLRequest(url: url))
+        }
+    }
+
+    /// For a restart, which has asked already.
+    func loadWithoutAsking(_ url: URL) {
+        leaveConfirmed = true
+        var c = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        c?.fragment = nil // loading the same page with a #fragment would only scroll it
         loading.show(message: nil)
-        webView.load(URLRequest(url: url))
+        webView.load(URLRequest(url: c?.url ?? url))
     }
 
     func showStatus(_ message: String, isError: Bool = false, logURL: URL? = nil) {
         loading.show(message: message, isError: isError, logURL: logURL)
+    }
+
+    /// After a server crash (AppDelegate.serverCrashed). A page on screen stays, with any
+    /// unsaved edits, and reconnects when it hears "focus" (web/src/pxi-wake.js); a
+    /// window that shows an error, or a server on another port, needs a load.
+    func serverRestarted(from old: URL, to new: URL) {
+        guard let page = webView.url, !loading.isShowingError, old.port == new.port else {
+            let u = webView.url
+            let path = (u?.path ?? "/") + (u?.query.map { "?" + $0 } ?? "")
+            load(URL(string: path, relativeTo: new)?.absoluteURL ?? new)
+            return
+        }
+        if page.path.contains("/w/") {
+            webView.evaluateJavaScript("window.dispatchEvent(new Event('focus'))", completionHandler: nil)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        leaveConfirmed = false
+        restartingPage = false
+        // The page that counted waiting sessions is gone; the new one reports its own.
+        Notifier.shared.setWaiting(0, for: self)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -121,12 +160,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
     }
 
     private func loadFailed(_ error: Error) {
+        leaveConfirmed = false
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { // became a download; the page is still there
+            loading.hide()
+            return
+        }
+        restartingPage = false
         loading.show(message: "Could not load pxi: \(error.localizedDescription)", isError: true, logURL: app?.server.logURL)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if restartingPage { return } // Restart Window ended it, and loads the page again
         webView.reload() // the page's process crashed or was reclaimed
     }
 
@@ -136,6 +182,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.allow) }
         let isMain = action.targetFrame?.isMainFrame ?? true
+        // A blank tab the page opened to fill in later (a pull request): its own window from here.
+        if isMain, openedByPage, !["about", "blob", "data"].contains(url.scheme ?? ""), app?.isPx0(url) == true,
+           webView.backForwardList.currentItem == nil || webView.url?.absoluteString == "about:blank" {
+            decisionHandler(.cancel)
+            app?.newWindow(tabbedWith: window, showing: url)
+            window?.close()
+            return
+        }
         if !isMain || ["about", "blob", "data"].contains(url.scheme ?? "") || app?.isPx0(url) == true {
             return decisionHandler(.allow)
         }
@@ -147,6 +201,49 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         }
     }
 
+    /// A file the page cannot show (⌘-click on a Markdown link to a workspace
+    /// file) is saved to Downloads, as a browser would.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let http = response.response as? HTTPURLResponse
+        let attachment = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true
+        guard attachment || !response.canShowMIMEType else { return decisionHandler(.allow) }
+        guard response.isForMainFrame, let url = response.response.url, app?.isPx0(url) == true else { return decisionHandler(.cancel) }
+        decisionHandler(.download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let fm = FileManager.default
+        guard let dir = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return completionHandler(nil) }
+        let name = (suggestedFilename as NSString).lastPathComponent as NSString
+        var dest = dir.appendingPathComponent(name as String)
+        var n = 2
+        while fm.fileExists(atPath: dest.path) { // never overwrites
+            let ext = name.pathExtension
+            dest = dir.appendingPathComponent("\(name.deletingPathExtension) \(n)" + (ext.isEmpty ? "" : "." + ext))
+            n += 1
+        }
+        downloadDestination = dest
+        completionHandler(dest)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        if let dest = downloadDestination { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
+        if webView.backForwardList.currentItem == nil { window?.close() } // opened only for this file
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let a = NSAlert()
+        a.messageText = "Could not save the file"
+        a.informativeText = error.localizedDescription
+        present(a) { _ in }
+    }
+
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url, url.scheme?.hasPrefix("http") == true, app?.isPx0(url) == false {
@@ -154,8 +251,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             return nil
         }
         // pxi's own pages (a PR review, a workspace opened in a "new tab")
-        // open as a new pxi window, in the same window group as this one.
+        // open as a new pxi window, in the same window group as this one. Not
+        // with WebKit's configuration: that shares this window's page process,
+        // so one freezing would freeze the other.
         guard let app else { return nil }
+        if let url = action.request.url, app.isPx0(url) {
+            app.newWindow(tabbedWith: window, showing: url)
+            return nil
+        }
         let wc = app.newWindow(configuration: configuration, tabbedWith: window)
         return wc.webView
     }
@@ -223,7 +326,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         }
     }
 
-    private func present(_ alert: NSAlert, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
+    func present(_ alert: NSAlert, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
         if let window, window.isVisible {
             alert.beginSheetModal(for: window, completionHandler: done)
         } else {
@@ -233,27 +336,84 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
 
     // MARK: - Closing: the page's "leave page?" checks (unsaved edits, agents still writing)
 
+    enum Leaving { case safe, unsaved, stuck }
+
     /// Asks the page whether leaving would lose work, the way a browser does on
-    /// close: the page marks that by cancelling `beforeunload`.
-    func hasUnsavedWork(_ done: @escaping (Bool) -> Void) {
+    /// close: the page marks that by cancelling `beforeunload`. A page that does
+    /// not answer within 3 seconds is stuck, so it cannot block Close and Quit.
+    func checkLeaving(_ done: @escaping (Leaving) -> Void) {
+        var answered = false
+        let finish = { (r: Leaving) in
+            guard !answered else { return }
+            answered = true
+            done(r)
+        }
         let js = "const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented;"
         webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
-            if case .success(let v) = result { done((v as? Bool) == true) } else { done(false) }
+            if case .success(let v) = result, (v as? Bool) == true { finish(.unsaved) } else { finish(.safe) }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish(.stuck) }
+    }
+
+    /// Before the app replaces the page (Reload, Open Folder, Workbench): asks
+    /// when that loses unsaved work. Asked here rather than left to WebKit's
+    /// prompt below, because after a Cancel there WebKit counts the window as
+    /// still loading for good, and folders opened in it later never load.
+    private func askBeforeLeaving(then go: @escaping () -> Void) {
+        guard webView.backForwardList.currentItem != nil else { return go() } // nothing loaded yet
+        checkLeaving { [weak self] state in
+            guard let self else { return }
+            if state == .safe { return go() }
+            self.confirmLeave(stuck: state == .stuck) { leave in
+                if leave {
+                    self.leaveConfirmed = true
+                    go()
+                } else {
+                    self.sessionAfterLoad = nil // it was waiting for the page that will not load
+                }
+            }
+        }
+    }
+
+    private func confirmLeave(stuck: Bool, _ done: @escaping (Bool) -> Void) {
+        let a = NSAlert()
+        a.messageText = "Leave this page?"
+        a.informativeText = stuck
+            ? "It is not responding. Any unsaved edits in it will be lost."
+            : "It has unsaved edits, or an agent is still changing files. Leaving loses the unsaved edits."
+        a.addButton(withTitle: "Leave")
+        a.addButton(withTitle: "Cancel")
+        a.buttons.first?.hasDestructiveAction = true
+        present(a) { done($0 == .alertFirstButtonReturn) }
+    }
+
+    /// The same for navigation the page starts itself (Back, its Reload command).
+    /// WebKit has no public name for this on the Mac, and leaves without asking
+    /// when it is missing.
+    @objc(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
+    func confirmLeavingPage(_ webView: WKWebView, message: String, frame: WKFrameInfo,
+                            completionHandler: @escaping (Bool) -> Void) {
+        if leaveConfirmed { return completionHandler(true) }
+        confirmLeave(stuck: false, completionHandler)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if closeConfirmed { return true }
-        hasUnsavedWork { [weak self] dirty in
+        if checkingClose { return false }
+        checkingClose = true
+        checkLeaving { [weak self] state in
             guard let self else { return }
-            if !dirty {
+            self.checkingClose = false
+            if state == .safe {
                 self.closeConfirmed = true
                 self.window?.close()
                 return
             }
             let a = NSAlert()
             a.messageText = "Close this window?"
-            a.informativeText = "It has unsaved edits, or an agent is still changing files. Closing loses the unsaved edits."
+            a.informativeText = state == .stuck
+                ? "It is not responding. Any unsaved edits in it will be lost."
+                : "It has unsaved edits, or an agent is still changing files. Closing loses the unsaved edits."
             a.addButton(withTitle: "Close")
             a.addButton(withTitle: "Cancel")
             a.buttons.first?.hasDestructiveAction = true
@@ -273,7 +433,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
 
     // MARK: - Menu actions (reached through the responder chain)
 
-    @objc func reloadPage(_ sender: Any?) { webView.reload() }
+    @objc func reloadPage(_ sender: Any?) { askBeforeLeaving { [weak self] in self?.webView.reload() } }
     // Same history as the title bar's arrows: px0's code navigation in a
     // workspace, the page's own history elsewhere.
     @objc func goBack(_ sender: Any?) { webView.evaluateJavaScript("window.pxiNative ? window.pxiNative.back() : history.back()") }
@@ -469,6 +629,7 @@ final class LoadingView: NSView {
     private let label = NSTextField(wrappingLabelWithString: "")
     private let logButton = NSButton(title: "Show Log", target: nil, action: nil)
     private var logURL: URL?
+    private(set) var isShowingError = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -502,6 +663,7 @@ final class LoadingView: NSView {
 
     func show(message: String?, isError: Bool = false, logURL: URL? = nil) {
         isHidden = false
+        isShowingError = isError
         label.stringValue = message ?? ""
         label.textColor = isError ? .systemRed : .secondaryLabelColor
         spinner.isHidden = isError
@@ -513,6 +675,7 @@ final class LoadingView: NSView {
     func hide() {
         spinner.stopAnimation(nil)
         isHidden = true
+        isShowingError = false
     }
 
     @objc private func showLog() {

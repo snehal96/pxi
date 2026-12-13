@@ -8,9 +8,19 @@ import WebKit
 final class TitleBar: NSObject, NSToolbarDelegate {
     static let nav = NSToolbarItem.Identifier("pxi.nav")
     static let search = NSToolbarItem.Identifier("pxi.search")
+    static let update = NSToolbarItem.Identifier("pxi.update")
 
     weak var owner: BrowserWindowController?
     private let searchButton = NSButton(title: "", target: nil, action: nil)
+    private lazy var updateButton: NSButton = {
+        let b = NSButton(title: "Update", target: Updater.shared, action: #selector(Updater.menuAction(_:)))
+        b.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+        b.imagePosition = .imageLeading
+        b.bezelStyle = .rounded
+        b.bezelColor = .controlAccentColor
+        b.controlSize = .small
+        return b
+    }()
     private var name = ""
     private var dim = NSColor.secondaryLabelColor
     private var field = NSColor.controlBackgroundColor
@@ -45,6 +55,20 @@ final class TitleBar: NSObject, NSToolbarDelegate {
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .line
         window.toolbar = tb
+        setUpdate(Updater.shared.shownVersion, installing: Updater.shared.installing)
+    }
+
+    /// Updater.swift: a newer pxi is out (nil: none, or skipped).
+    func setUpdate(_ version: String?, installing: Bool) {
+        guard let tb = owner?.window?.toolbar else { return }
+        let at = tb.items.firstIndex { $0.itemIdentifier == Self.update }
+        if version != nil, at == nil { tb.insertItem(withItemIdentifier: Self.update, at: tb.items.count) }
+        if version == nil, let at { tb.removeItem(at: at) }
+        guard let version else { return }
+        updateButton.title = installing ? "Updating…" : "Update"
+        updateButton.isEnabled = !installing
+        tb.items.first { $0.itemIdentifier == Self.update }?.isEnabled = !installing // the item overrides its view
+        updateButton.toolTip = installing ? "Downloading pxi \(version)…" : "pxi \(version) is available. Click to install it."
     }
 
     // MARK: - Toolbar
@@ -54,7 +78,7 @@ final class TitleBar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.update]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -68,6 +92,12 @@ final class TitleBar: NSObject, NSToolbarDelegate {
             group.subitems.first?.toolTip = "Go back (⌘[)"
             group.subitems.last?.toolTip = "Go forward (⌘])"
             return group
+        case Self.update:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.view = updateButton
+            item.label = "Update"
+            item.autovalidates = false // setUpdate decides when it can be clicked
+            return item
         case Self.search:
             let item = NSToolbarItem(itemIdentifier: id)
             item.view = searchButton
@@ -146,6 +176,8 @@ final class PxiMessageRouter: NSObject, WKScriptMessageHandler {
                                    session: d["session"] as? String ?? "", where: d["where"] as? String ?? "", from: wc)
         case "restart":
             app.restartApp(nil)
+        case "restartWindow":
+            wc.restartWindow(nil)
         case "openFolder":
             wc.chooseFolder()
         case "copy":

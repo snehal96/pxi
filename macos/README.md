@@ -24,6 +24,14 @@ local use; on another Mac, right-click it and choose **Open** the first time.
 - Closing a window or quitting asks first when there are unsaved edits or an agent is
   still changing files.
 - Log: `~/Library/Logs/pxi/pxi.log` (Help → Show Log).
+- Updates (`Sources/Updater.swift`): a release build reads the repository's releases at
+  launch and once a day. A newer `pxi-v*` release with a `pxi-mac.zip` shows an
+  **Update** button in the title bar, renames **pxi → Check for Updates…** to
+  **Install pxi <version>…** and posts one notification. **Install and Restart**
+  checks the zip against its `.sha256`, the bundle id, version and signature, then
+  swaps it in on restart. Builds from source (`build.sh` without `PXI_UPDATES=auto`)
+  check only from the menu, since a release may be older than your code.
+  `defaults write dev.snehal96.pxi pxi.checkForUpdates -bool false` stops the daily check.
 
 ## Opening folders
 
@@ -45,6 +53,7 @@ Every in-page shortcut works; the page gets each key before the menu. The app ad
 | Cmd+Shift+W | Close window (Cmd+W closes the file tab) |
 | Cmd+Shift+H | Back to the workbench |
 | Cmd+Option+R | Reload page |
+| Cmd+Option+Shift+R | Restart this window and its folder's server; other windows keep running |
 | Cmd+= / Cmd+- / Cmd+0 | Zoom |
 | Ctrl+` / Ctrl+Shift+` | Toggle the terminal / open another one |
 | Cmd+Esc | Show or hide the Claude tab |
