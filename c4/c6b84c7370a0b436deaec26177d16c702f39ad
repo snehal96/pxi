@@ -1,0 +1,73 @@
+.github/workflows/pxi-release.yml
+  s_3bb6e037cecc5a::t_c9e782cfc33778 46-47
+macos/Sources/Updater.swift
+  s_3bb6e037cecc5a::t_a937e24ec8ee71 1-171,173-182,184,186-201,212-233,237-309
+  s_3bb6e037cecc5a::t_9ae743955c9684 172,183,185,202-211
+  s_3bb6e037cecc5a::t_66784de933f7f4 234-236
+CHANGELOG.md
+  s_3bb6e037cecc5a::t_1550b8e1a3be9a 42-43,90-92
+  s_3bb6e037cecc5a::t_9fdb6ad2a9e02c 82-83
+  s_3bb6e037cecc5a::t_400282f90577ab 85-87
+  s_3bb6e037cecc5a::t_56b467a69255ec 88-89
+macos/get.sh
+  s_3bb6e037cecc5a::t_c9e782cfc33778 37
+docs/pxi/shortcuts.md
+  s_3bb6e037cecc5a::t_9fdb6ad2a9e02c 16,25-26
+  s_3bb6e037cecc5a::t_0012c1497cd479 27
+macos/Sources/Notifier.swift
+  s_3bb6e037cecc5a::t_c9e782cfc33778 19-23,30-32,67-70
+macos/Sources/BrowserWindow.swift
+  s_3bb6e037cecc5a::t_e8224f01ca435b 12,86-90,118,121,125,163,213,217,233,238,245,356,358-374,378-399,402-404,406-407,414-416,436
+  s_3bb6e037cecc5a::t_0a10306edafb51 237
+  s_3bb6e037cecc5a::t_3f71768acef9a0 14-15,22,92-96,98,113-114,117,122,168-170,175,185-192,230,254-256,258-261,329,350,354
+  s_3bb6e037cecc5a::t_9afe32f880c66e 6,11,13,91,105-112,115-116,119-120,123-124,126,166-167,204-212,214-216,218-229,231-232,234-236,239-244,246,339-340,342-349,353,355,357,632,666,678
+macos/Sources/MainMenu.swift
+  s_3bb6e037cecc5a::t_3f71768acef9a0 54
+  s_3bb6e037cecc5a::t_c9e782cfc33778 40-42
+  s_3bb6e037cecc5a::t_0012c1497cd479 55
+macos/Sources/PxServer.swift
+  s_3bb6e037cecc5a::t_58ad7543d220cf 44-47,73-78
+  s_3bb6e037cecc5a::t_f295b98baed5cd 22-26,79-81,95
+macos/README.md
+  s_3bb6e037cecc5a::t_400282f90577ab 27-34
+  s_3bb6e037cecc5a::t_9fdb6ad2a9e02c 56
+macos/build.sh
+  s_3bb6e037cecc5a::t_c9e782cfc33778 54-55,66
+macos/Sources/TitleBar.swift
+  s_3bb6e037cecc5a::t_c9e782cfc33778 11,15-23,58-69,71,81,95-98,100
+  s_3bb6e037cecc5a::t_4f9f7ce16a68bc 99
+  s_3bb6e037cecc5a::t_eceda661127792 70
+  s_3bb6e037cecc5a::t_3f71768acef9a0 179-180
+docs/pxi/getting-started.md
+  s_3bb6e037cecc5a::t_400282f90577ab 9-14
+web/src/pxi-palette.js
+  s_3bb6e037cecc5a::t_3f71768acef9a0 42-43,48-49
+  s_3bb6e037cecc5a::t_0012c1497cd479 44,50
+macos/Info.plist
+  s_3bb6e037cecc5a::t_c9e782cfc33778 13-14
+macos/Sources/WindowRestart.swift
+  s_3bb6e037cecc5a::t_3f71768acef9a0 1-95
+macos/Sources/AppDelegate.swift
+  s_3bb6e037cecc5a::t_3f71768acef9a0 69,83
+  s_3bb6e037cecc5a::t_0012c1497cd479 28
+  s_3bb6e037cecc5a::t_c9e782cfc33778 15,31,273-274,276,290-297,308-310
+  s_3bb6e037cecc5a::t_66784de933f7f4 275
+  s_3bb6e037cecc5a::t_dd489ce2f981bd 26-27,29
+  s_3bb6e037cecc5a::t_2a9bab50f158a4 18-25,30,42,54,119-123,234-239,250,252-254,256,262-263,266-268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c4c6b84c7370a0b436deaec26177d16c702f39ad",
+  "prompts": {},
+  "sessions": {
+    "s_3bb6e037cecc5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e64d7174-5e83-4ace-b83e-70c0319fe87c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
