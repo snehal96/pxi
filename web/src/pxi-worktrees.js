@@ -6,7 +6,7 @@
 // other files queued in the review strip ([f / ]f, ✓ Viewed).
 // Styles: web/pxi/shell.css. Server side: worktrees.go (/api/worktrees, @wt/<name>/<path> files).
 import { $, esc, api, apiPostJson } from './state.js';
-import { showToast } from './ui.js';
+import { showToast, copyToClipboard } from './ui.js';
 import { openFile } from './tabs.js';
 import { showTerminal } from './pxi-term.js';
 import { openClaude, newWorktreeDialog, shipWorktree } from './pxi-claude.js';
@@ -236,7 +236,7 @@ function wtCard(w) {
       for (const f of w.files.slice(0, ROW_CAP)) {
         const [dir, name] = splitPath(f.path);
         const [cls, label] = STATUS[f.status] || STATUS.M;
-        html += '<div class="wt-file" data-wt="' + esc(w.name) + '" data-path="' + esc(f.path) + '" title="' + esc(f.path) + ' — ' + label + '">' +
+        html += '<div class="wt-file" data-wt="' + esc(w.name) + '" data-path="' + esc(f.path) + '" title="' + esc(f.path) + ' — ' + label + '. ⌥-click: whole file">' +
           '<span class="wt-fname">' + esc(name) + '</span>' +
           (dir ? '<span class="wt-fdir">' + esc(dir) + '</span>' : '') +
           '<span class="grow"></span>' +
@@ -264,16 +264,19 @@ function wtMenuOutside(e) { if (wtMenu && !wtMenu.contains(e.target)) wtCloseMen
 function wtMenuKey(e) { if (e.key === 'Escape') { e.preventDefault(); wtCloseMenu(); } }
 
 function wtContextMenu(e) {
-  const head = e.target.closest('.wt-head');
-  const w = head && wtData?.worktrees.find(x => x.name === head.dataset.toggle);
+  const file = e.target.closest('.wt-file');
+  const head = file || e.target.closest('.wt-head');
+  const w = head && wtData?.worktrees.find(x => x.name === (file ? head.dataset.wt : head.dataset.toggle));
   if (!w) return;
   e.preventDefault();
   wtCloseMenu();
   const items = [];
-  if (wtHidden.has(w.name)) items.push(['unhide', 'Show again']);
+  // A changed file: its whole text as well as its diff.
+  if (file) items.push(['source', 'Open File'], ['diff', 'Open Changes'], ['copy', 'Copy Path']);
+  else if (wtHidden.has(w.name)) items.push(['unhide', 'Show again']);
   else if (!w.main) items.push(['hide', 'Hide (stop tracking here)']);
-  items.push(['copy', 'Copy Path']);
-  if (!w.main) items.push(['delete', 'Delete Worktree…']);
+  if (!file) items.push(['copy', 'Copy Path']);
+  if (!w.main && !file) items.push(['delete', 'Delete Worktree…']);
   wtMenu = document.createElement('div');
   wtMenu.id = 'wt-menu';
   wtMenu.setAttribute('role', 'menu');
@@ -282,7 +285,7 @@ function wtContextMenu(e) {
     b.className = 'sel-menu-item' + (act === 'delete' ? ' wt-danger' : '');
     b.setAttribute('role', 'menuitem');
     b.textContent = label;
-    b.addEventListener('click', () => { wtCloseMenu(); wtMenuAct(act, w); });
+    b.addEventListener('click', () => { wtCloseMenu(); wtMenuAct(act, w, file?.dataset.path); });
     wtMenu.append(b);
   }
   document.body.append(wtMenu);
@@ -293,7 +296,8 @@ function wtContextMenu(e) {
   document.addEventListener('keydown', wtMenuKey, true);
 }
 
-async function wtMenuAct(act, w) {
+async function wtMenuAct(act, w, path) {
+  if (path && act !== 'copy') return openWorktreeFile(w, path, act);
   if (act === 'hide' || act === 'unhide') {
     if (act === 'hide') wtHidden.add(w.name); else wtHidden.delete(w.name);
     wtSaveHidden();
@@ -302,7 +306,7 @@ async function wtMenuAct(act, w) {
     return;
   }
   if (act === 'copy') {
-    try { await navigator.clipboard.writeText(w.path); showToast('', 'Copied ' + w.path); } catch { showToast('', w.path); }
+    copyToClipboard(path ? w.path + '/' + path : w.path, 'Copied');
     return;
   }
   if (act !== 'delete') return;
@@ -333,11 +337,11 @@ function filesFor(w) {
   return w.files.map(f => ({ path: '@wt/' + w.name + '/' + f.path, status: f.status === 'U' ? 'A' : f.status }));
 }
 
-function openWorktreeFile(w, path) {
+function openWorktreeFile(w, path, view = 'diff') {
   for (const el of wtBody.querySelectorAll('.wt-file.active')) el.classList.remove('active');
   wtBody.querySelector('.wt-file[data-wt="' + CSS.escape(w.name) + '"][data-path="' + CSS.escape(path) + '"]')?.classList.add('active');
   openFile('@wt/' + w.name + '/' + path, {
-    view: 'diff',
+    view,
     turnFiles: filesFor(w),
     turnLabel: w.name + (w.baseRef ? ' vs ' + w.baseRef : ''),
   });
@@ -386,7 +390,7 @@ function onClick(e) {
   const file = e.target.closest('.wt-file');
   if (file) {
     const w = find(file.dataset.wt);
-    if (w) openWorktreeFile(w, file.dataset.path);
+    if (w) openWorktreeFile(w, file.dataset.path, e.altKey ? 'source' : 'diff'); // ⌥-click: the whole file
     return;
   }
   const head = e.target.closest('[data-toggle]');

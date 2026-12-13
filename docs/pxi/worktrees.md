@@ -13,8 +13,10 @@ is how you see all of them at once.
 - an **emptied** warning when a worktree's folder is missing most of its tracked
   files (an aborted checkout), instead of reporting hundreds of fake overlaps
 
-Clicking a file opens its diff read-only, as `@wt/<worktree>/<path>`. Files of the
-main checkout open at their real path and can be edited (`⌘E`).
+Clicking a file opens its diff read-only, as `@wt/<worktree>/<path>`; `⌥`-click, or
+right-click → **Open File**, opens the whole file instead (**Open Changes** goes back to
+the diff, **Copy Path** copies its full path). Files of the main checkout open at their
+real path and can be edited (`⌘E`).
 
 ## Actions
 

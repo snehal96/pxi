@@ -3,7 +3,7 @@
 // worktree, a /pxi:review session, a review checkpoint). It asks why, undoes
 // the hunk in the working tree and queues the hunk and the reason for the
 // agent in that repository (fork_feedback.go), which gets it through its pxi
-// hooks. The form is built on click and removed when done.
+// hooks. The form (web/pxi/reject.js) loads on the first click.
 // Styles: web/pxi/shell.css. Top-level names are prefixed rej (Node fallback bundler).
 import { doc_, apiPostJson } from './state.js';
 import { showToast } from './ui.js';
@@ -26,62 +26,20 @@ export function pxiRejectButton(el, canAct) {
   el.append(b);
 }
 
-function rejForm(head) {
-  head.parentElement?.querySelector('.pxi-reject-form')?.remove();
-  const form = document.createElement('form');
-  form.className = 'pxi-reject-form';
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.maxLength = 2000;
-  input.placeholder = 'Why? The agent reads this (optional)';
-  input.setAttribute('aria-label', 'Reason for rejecting this change');
-  const ok = document.createElement('button');
-  ok.type = 'submit';
-  ok.className = 'diff-hunk-btn diff-hunk-discard';
-  ok.textContent = 'Reject';
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'diff-hunk-btn';
-  cancel.textContent = 'Cancel';
-  form.append(input, ok, cancel);
-  head.after(form);
-  input.focus();
-  cancel.addEventListener('click', () => form.remove());
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); form.remove(); }
-    e.stopPropagation(); // keep diff and vim keys out of the field
-  });
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const d = doc_();
-    if (!d || !head._hunk) return;
-    ok.disabled = true;
-    try {
-      const j = await apiPostJson('/api/pxi/hunk/reject', { path: d.path, hunk: serializeHunk(head._hunk), reason: input.value });
-      form.remove();
-      showToast('✓', j.queued
-        ? 'Rejected and undone. The agent in ' + j.repo + ' gets your note when it stops or with your next message.'
-        : 'Rejected and undone.', 5000);
-      if (d.diffRef) {
-        // A snapshot range does not change: mark the hunk instead.
-        head.classList.add('pxi-rejected');
-        head.querySelector('.pxi-reject')?.replaceWith(Object.assign(document.createElement('span'), { className: 'pxi-rejected-tag', textContent: 'Rejected' }));
-      } else {
-        syncDiffView(true);
-      }
-    } catch (err) {
-      ok.disabled = false;
-      showToast('!', 'Reject failed: ' + (err.message || 'unknown error'), 6000);
-    }
-  });
-}
-
 export function initReject() {
   document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-pxi-reject]');
     if (!b) return;
     e.stopPropagation();
     const head = b.closest('.diff-hunk-head');
-    if (head) rejForm(head);
+    if (!head) return;
+    // The form loads on first use (web/pxi/reject.js).
+    const run = () => window.pxiReject(head, { doc_, apiPostJson, showToast, serializeHunk, syncDiffView });
+    if (window.pxiReject) return run();
+    const s = document.createElement('script');
+    s.src = 'static/pxi/reject.js';
+    s.onload = run;
+    s.onerror = () => showToast('!', 'Could not load static/pxi/reject.js');
+    document.head.append(s);
   }, true);
 }

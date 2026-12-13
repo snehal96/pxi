@@ -620,3 +620,14 @@ body.pxi-wt-tab .pxi-reject-form .diff-hunk-btn { display: inline-block !importa
 .pxi-note:hover .pxi-note-acts, .pxi-note:focus-within .pxi-note-acts { display: flex; }
 .pxi-note-input { font: 13px var(--ui); color: var(--fg); background: var(--pxi-input-bg-); border: 1px solid var(--accent); border-radius: 3px; padding: 2px 6px; min-width: 0; }
 .pxi-notes-bar .inspector-sym-title { font: 12px var(--ui); font-weight: 400; color: var(--dim); }
+
+/* WebKit (the Mac app, Safari) knows only -webkit-user-select, so the
+   "user-select: none" in style.css and above did nothing there: line numbers,
+   "Edit" buttons, the sidebar and the status bar joined every selection and
+   copy. The same selectors, as listed there. */
+.tr, .gs-you-tag, .unpushed-head, .up-row, .up-file, .up-more, .git-panel-head, .git-notice-log summary,
+.git-clean-state, .git-commit-row, .rfile, .tab, .g, .line-btn, #toast, .diff-section-head, .diff-ln, .diff-mk,
+.md-mermaid, .csv-t .ln, .editview-gutter, #imgview-viewport, #status, #sel-menu, #tab-menu, #tree-menu, #st-lsp,
+.status-metrics, #metrics-menu, #lsp-menu, .status-vim-chip, .vim-switch-label, .settings-pill-tag, .settings-footer,
+.pr-comments-panel-head, .pr-merge-checkbox-label, .thr-steps summary, .tips-setting-toggle, .rv-header, .rv-rail,
+.rv-ln, .rv-sign, .wt-overlaps-head, .wt-head, .scm-sec-head, #wt-menu { -webkit-user-select: none; }
