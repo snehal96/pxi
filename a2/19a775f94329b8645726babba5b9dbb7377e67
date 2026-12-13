@@ -1,0 +1,36 @@
+web/pxi/copy.js
+  s_3bb6e037cecc5a::t_bc0680af66984a 4,25,41,54
+  s_3bb6e037cecc5a::t_5ea58c19d40285 73-75,78,82-89,98-101,183,191
+  s_3bb6e037cecc5a::t_4d063cf3c803f6 1-3,5-24,26-40,42-53,55-72,76-77,79-81,90-97,102-121,123-125,131,134-135,137-182,184-190,192-206
+  s_3bb6e037cecc5a::t_5d6c69fd3e1fca 122,126-130
+  s_3bb6e037cecc5a::t_d86be803b7dbdc 132-133,136
+web/index.html
+  s_3bb6e037cecc5a::t_d86be803b7dbdc 1069
+web/src/pxi-worktrees.js
+  s_3bb6e037cecc5a::t_d9d786e1ba8d14 239,267-269,274-276,278-279,288,299-300,309,340,344,393
+  s_3bb6e037cecc5a::t_0012c1497cd479 9
+web/pxi/reject.js
+  s_3bb6e037cecc5a::t_2f6433399dff9f 1-63
+docs/pxi/worktrees.md
+  s_3bb6e037cecc5a::t_1550b8e1a3be9a 16-19
+web/src/pxi-reject.js
+  s_3bb6e037cecc5a::t_2f6433399dff9f 6,35-43
+web/pxi/shell.css
+  s_3bb6e037cecc5a::t_4230fda4a8ef56 623-633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a219a775f94329b8645726babba5b9dbb7377e67",
+  "prompts": {},
+  "sessions": {
+    "s_3bb6e037cecc5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e64d7174-5e83-4ace-b83e-70c0319fe87c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Snehal Maheshwari <snehal.maheshwari14@gmail.com>"
+    }
+  }
+}
