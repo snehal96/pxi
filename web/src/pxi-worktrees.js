@@ -1,13 +1,14 @@
 // web/src/pxi-worktrees.js
 // pxi: the Worktrees view. Every git worktree of the open repository in one
 // list, each with its changed files, and a warning on files that more than one
-// worktree changes. Two scopes: Local (default) is what is not on the remote
-// yet (unpushed commits + uncommitted + untracked; uncommitted only without an
-// upstream); "vs <base>" is everything since it branched off the base branch.
+// worktree changes. Each worktree has its own scope, switched by the icon on
+// its row: Local (default) is what is not on the remote yet (unpushed commits
+// + uncommitted + untracked; uncommitted only without an upstream); "vs <base>"
+// is everything since it branched off the base branch.
 // Clicking a file opens its diff with the worktree's other files queued in the
 // review strip ([f / ]f, ✓ Viewed).
 // Styles: web/pxi/shell.css. Server side: worktrees.go (/api/worktrees, @wt/<name>/<path> files).
-import { $, esc, api, apiPostJson } from './state.js';
+import { esc, api, apiPostJson } from './state.js';
 import { showToast, copyToClipboard } from './ui.js';
 import { openFile } from './tabs.js';
 import { showTerminal } from './pxi-term.js';
@@ -18,7 +19,7 @@ const POLL_MS = 3000;
 const ROW_CAP = 300;
 const COLLAPSED_KEY = 'pxi.wt.collapsed';
 const OVERLAPS_KEY = '/overlaps'; // in the collapsed set; no worktree name has a '/'
-const SCOPE_KEY = 'pxi.wt.scope';  // 'local' (default) or 'base'
+const SCOPE_KEY = 'pxi.wt.scopes:'; // + workspace root: { <worktree path>: 'base' }; the rest are local
 
 const STATUS = {
   M: ['git-M', 'Modified'], A: ['git-A', 'Added'], D: ['git-D', 'Deleted'], U: ['git-untracked', 'Untracked'],
@@ -35,17 +36,28 @@ const wtCollapsed = new Set(readCollapsed());
 let wtHidden = new Set();   // worktrees the user hid in this repository (per root, in this browser)
 let wtShowHidden = false;
 let wtMenu = null;          // the right-click menu while open
-let wtScope = readScope();  // which changes the view lists; the server's file endpoints follow it
+// Each worktree's scope, by its folder: Local unless set to base. Remembered
+// per workspace root; the server's worktree file endpoints follow them.
+let wtScopes = {};
+try { // keys of earlier versions: one scope for every worktree
+  localStorage.removeItem('pxi.wt.scope');
+  for (const k of Object.keys(localStorage)) if (k.startsWith('pxi.wt.scope:')) localStorage.removeItem(k);
+} catch {}
 
-function readScope() {
-  try { return localStorage.getItem(SCOPE_KEY) === 'base' ? 'base' : 'local'; } catch { return 'local'; }
+const scopeOf = w => (wtScopes[w.path] === 'base' ? 'base' : 'local');
+function wtLoadScopes() {
+  try { wtScopes = JSON.parse(localStorage.getItem(SCOPE_KEY + wtData.root) || '{}') || {}; } catch { wtScopes = {}; }
 }
-function setScope(scope) {
-  if (scope === wtScope) return;
-  wtScope = scope;
-  try { localStorage.setItem(SCOPE_KEY, scope); } catch {}
+function wtToggleScope(w) {
+  if (scopeOf(w) === 'base') delete wtScopes[w.path]; else wtScopes[w.path] = 'base';
+  try { localStorage.setItem(SCOPE_KEY + wtData.root, JSON.stringify(wtScopes)); } catch {}
   wtLastSig = '';
   refresh(true);
+}
+// The scopes for /api/worktrees: Local by default, the base ones by name.
+function scopeParams() {
+  const base = (wtData?.worktrees || []).filter(w => scopeOf(w) === 'base').map(w => w.name);
+  return base.length ? { scope: 'local', base: JSON.stringify(base) } : { scope: 'local' };
 }
 
 const wtHiddenKey = () => 'pxi.wt.hidden:' + (wtData?.root || '');
@@ -75,6 +87,10 @@ const ICON = {
   term: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6l2 2-2 2M8.5 10.5h3"/></svg>',
   walk: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/></svg>',
   folder: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M1.5 4.5v8h13v-7h-6.5l-1.5-1.5h-5z"/></svg>',
+  // Scope toggle: Local (an arrow not yet up in the cloud) and vs base (two branches compared).
+  local: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5h-.5a3 3 0 0 1-.4-6 4.5 4.5 0 0 1 8.8.9 2.6 2.6 0 0 1-.4 5.1h-.5"/><path d="M8 14.5V8.5M5.8 10.5L8 8.3l2.2 2.2"/></svg>',
+  compare: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v4.5a2 2 0 0 0 2 2h3.5M8 9.5l2 2-2 2"/><path d="M12 11V6.5a2 2 0 0 0-2-2H6.5M8 6.5l-2-2 2-2"/></svg>',
+  noUpstream: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5H4a3 3 0 0 1-.4-6 4.5 4.5 0 0 1 1-2.1M7 3.1a4.5 4.5 0 0 1 5 4.4 2.6 2.6 0 0 1 1.6 4"/><path d="M2 2l12 12"/></svg>',
 };
 
 /** Whether name is the open checkout's own entry in the list. */
@@ -104,20 +120,13 @@ function wtEnsureDom() {
   wtRoot.className = 'wt-view';
   wtRoot.innerHTML =
     '<header class="panel-head wt-head-bar"><span class="wt-title">Worktrees</span>' +
-    '<span class="wt-base" id="wt-base"></span>' +
+    '<span class="wt-head-gap"></span>' +
     '<button class="mini" id="wt-new" title="New worktree with a Claude session">' + ICON.plus + '</button>' +
     '<button class="mini" id="wt-refresh" title="Refresh">' + ICON.refresh + '</button></header>' +
-    '<div class="scope-bar wt-scope" id="wt-scope" role="group" aria-label="Changes to show">' +
-    '<button type="button" data-wt-scope="local" title="Only what is not on the remote yet: unpushed commits and uncommitted files (uncommitted only when the branch has no upstream)">Local</button>' +
-    '<button type="button" data-wt-scope="base" id="wt-scope-base" title="Everything since the worktree branched off the base branch">vs base</button></div>' +
     '<div class="wt-body" id="wt-body"></div>';
   wtSide.insertBefore(wtRoot, wtSide.querySelector('.side-foot'));
   wtBody = wtRoot.querySelector('#wt-body');
   wtRoot.querySelector('#wt-refresh').addEventListener('click', () => refresh(true));
-  wtRoot.querySelector('#wt-scope').addEventListener('click', e => {
-    const b = e.target.closest('[data-wt-scope]');
-    if (b) setScope(b.dataset.wtScope);
-  });
   wtRoot.querySelector('#wt-new').addEventListener('click', newWorktreeDialog);
   wtBody.addEventListener('click', onClick);
   wtBody.addEventListener('contextmenu', wtContextMenu);
@@ -144,12 +153,23 @@ function schedule() {
   wtTimer = setTimeout(() => refresh(false), wtVisible ? POLL_MS : 60000);
 }
 
-async function refresh(force) {
+async function refresh(force, retried = false) {
   try {
-    const j = await api('/api/worktrees', force ? { scope: wtScope, refresh: 1 } : { scope: wtScope });
+    const params = scopeParams();
+    if (force) params.refresh = 1;
+    const j = await api('/api/worktrees', params);
     const rootChanged = wtData?.root !== j.root;
     wtData = { root: j.root, worktrees: j.worktrees || [] };
-    if (rootChanged) wtLoadHidden();
+    if (rootChanged) {
+      wtLoadHidden();
+      wtLoadScopes();
+    }
+    // A worktree answered in the wrong scope (first load, or a name that moved):
+    // ask once more with the names this answer gave.
+    if (!retried && wtData.worktrees.some(w => !w.prunable && w.scope !== scopeOf(w))) {
+      wtLastSig = '';
+      return refresh(true, true);
+    }
     const sig = JSON.stringify(wtData.worktrees);
     if (sig !== wtLastSig || force) {
       wtLastSig = sig;
@@ -189,17 +209,6 @@ function renderWorktrees() {
   wtOnCount(shown.filter(w => !w.main).length, overlaps.size);
   const list = wtShowHidden ? shown.concat(hidden) : shown;
   if (!wtBody || !wtVisible) return; // closed: only the badge
-  const base = list.find(w => w.baseRef)?.baseRef;
-  const baseEl = $('#wt-base');
-  if (baseEl) baseEl.textContent = wtScope === 'local' ? 'not on remote' : (base ? 'vs ' + base : '');
-  const baseBtn = $('#wt-scope-base');
-  if (baseBtn) baseBtn.textContent = base ? 'vs ' + base : 'vs base';
-  for (const b of wtRoot.querySelectorAll('[data-wt-scope]')) {
-    const on = b.dataset.wtScope === wtScope;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
-
   if (!list.some(w => !w.main) && !hidden.length) {
     wtBody.innerHTML = (list[0] ? wtCard(list[0], overlaps) : '') +
       '<div class="wt-empty"><p>No other worktrees in this repository.</p>' +
@@ -217,7 +226,7 @@ function renderWorktrees() {
       const [dir, name] = splitPath(path);
       html += '<div class="wt-ov-row" title="' + esc(path) + '"><span class="wt-fname">' + esc(name) + '</span>' +
         (dir ? '<span class="wt-fdir">' + esc(dir) + '</span>' : '') +
-        '<span class="wt-ov-names">' + [...names].map(n => '<span class="wt-chip">' + esc(n) + '</span>').join('') + '</span></div>';
+        '<span class="wt-ov-names">' + [...names].map(n => '<span class="wt-chip" title="' + esc(n) + '">' + esc(n) + '</span>').join('') + '</span></div>';
     }
     html += '</div>';
   }
@@ -240,17 +249,26 @@ function wtCard(w) {
     const local = w.scope === 'local';
     if (local && w.unpushed) meta.push('<span title="Commits not pushed to ' + esc(w.localRef) + '">↑' + w.unpushed + '</span>');
     if (!local && w.ahead) meta.push('<span title="Commits since it branched off ' + esc(w.baseRef || 'the base') + '">↑' + w.ahead + '</span>');
-    if (local && !w.localRef && !w.missing) meta.push('<span class="wt-faint" title="No upstream branch, so only uncommitted files are listed">no upstream</span>');
+    if (local && !w.localRef && !w.missing) meta.push('<span class="wt-faint wt-noup" title="No upstream branch, so only uncommitted files are listed">' + ICON.noUpstream + '</span>');
     if (!w.missing) meta.push('<span title="' + (local ? 'Files not on the remote yet' : 'Files changed since it branched off') + '">' + w.files.length + ' file' + (w.files.length === 1 ? '' : 's') + '</span>');
     if (w.dirty && !w.missing) meta.push('<span class="wt-dirty" title="Uncommitted files">●' + w.dirty + '</span>');
     if (ov) meta.push('<span class="wt-warn" title="Files another worktree also changes">' + ICON.warn + ov + '</span>');
+    // This worktree's scope switch: always shown, the icon is the current scope.
+    const baseName = w.baseRef || 'the base branch';
+    const scopeTip = local
+      ? 'Local: only what is not on the remote yet' + (w.localRef ? ' (' + w.localRef + ')' : '') + ': unpushed commits and uncommitted files' +
+        (w.localRef ? '' : '. No upstream, so uncommitted files only') + '.\nClick to show everything vs ' + baseName + '.'
+      : 'vs ' + baseName + ': everything since this worktree branched off it.\nClick to show only what is not on the remote yet.';
+    const scopeBtn = '<button class="wt-act wt-scope-act' + (local ? '' : ' is-base') + '" data-wt-scope="' + esc(w.name) + '" aria-pressed="' + !local +
+      '" aria-label="' + esc(local ? 'Local changes; switch to changes vs ' + baseName : 'Changes vs ' + baseName + '; switch to local changes') +
+      '" title="' + esc(scopeTip) + '">' + (local ? ICON.local : ICON.compare) + '</button>';
 
     html += '<div class="wt-card' + (open ? ' open' : '') + (wtHidden.has(w.name) ? ' wt-is-hidden' : '') + '" data-wt="' + esc(w.name) + '">' +
       '<div class="wt-head" data-toggle="' + esc(w.name) + '" title="' + esc(w.path) + '">' + ICON.chevron +
       (w.main ? '<span class="wt-icon" title="The folder pxi has open">' + ICON.folder + '</span>' : '<span class="wt-icon">' + ICON.branch + '</span>') +
       '<span class="wt-name">' + esc(w.name) + '</span>' +
       (w.branch && w.branch !== w.name ? '<span class="wt-branch">' + esc(w.branch) + '</span>' : (!w.branch ? '<span class="wt-branch">detached</span>' : '')) +
-      '<span class="grow"></span><span class="wt-meta">' + meta.join('') + '</span>' +
+      '<span class="grow"></span>' + scopeBtn + '<span class="wt-meta">' + meta.join('') + '</span>' +
       '<button class="wt-act" data-wt-claude="' + esc(w.name) + '" title="Claude in ' + esc(w.name) + '">' + ICON.claude + '</button>' +
       '<button class="wt-act" data-wt-term="' + esc(w.name) + '" title="Open a terminal in ' + esc(w.name) + '">' + ICON.term + '</button>' +
       ((w.files.length || w.ahead || w.unpushed) ? '<button class="wt-act" data-ship="' + esc(w.name) + '" title="Ship: ask Claude to commit, push and open a PR">' + ICON.ship + '</button>' : '') +
@@ -393,6 +411,13 @@ function onClick(e) {
     return;
   }
   const find = name => wtData.worktrees.find(w => w.name === name);
+  const scopeBtn = e.target.closest('[data-wt-scope]');
+  if (scopeBtn) {
+    e.stopPropagation();
+    const w = find(scopeBtn.dataset.wtScope);
+    if (w) wtToggleScope(w);
+    return;
+  }
   const shipBtn = e.target.closest('[data-ship]');
   if (shipBtn) {
     e.stopPropagation();

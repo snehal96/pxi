@@ -342,3 +342,53 @@ func TestWorktreesLocalScope(t *testing.T) {
 		t.Errorf("no scope: %v %v", w["scope"], files(w))
 	}
 }
+
+// Each worktree keeps its own scope: a default plus the ones set apart.
+func TestWorktreesScopePerWorktree(t *testing.T) {
+	root, a, _ := wtRepo(t)
+	gitTestRun(t, a, "branch", "-q", "pub-a")
+	gitTestRun(t, a, "branch", "-q", "--set-upstream-to=pub-a")
+	s := wtServer(t, root)
+
+	// Default local, wt-b set apart as base.
+	code, m := wtGet(t, s, "/api/worktrees", url.Values{"scope": {"local"}, "base": {`["wt-b"]`}})
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %v", code, m)
+	}
+	got := map[string]map[string]any{}
+	for _, x := range m["worktrees"].([]any) {
+		w := x.(map[string]any)
+		got[w["name"].(string)] = w
+	}
+	if got["wt-a"]["scope"] != "local" || got["wt-b"]["scope"] != "base" || got["platform"]["scope"] != "local" {
+		t.Fatalf("scopes: a=%v b=%v main=%v", got["wt-a"]["scope"], got["wt-b"]["scope"], got["platform"]["scope"])
+	}
+	// wt-a (local): shared.go is pushed, so only the untracked new.go is listed and diffed.
+	if fs := got["wt-a"]["files"].([]any); len(fs) != 1 || fs[0].(map[string]any)["path"] != "new.go" {
+		t.Errorf("wt-a local files: %v", fs)
+	}
+	if _, d := wtGet(t, s, "/api/diff", url.Values{"path": {"@wt/wt-a/shared.go"}}); d["available"] != false {
+		t.Errorf("wt-a is local: shared.go must have no diff: %v", d)
+	}
+	// wt-b (base) diffs against main as before.
+	if _, d := wtGet(t, s, "/api/diff", url.Values{"path": {"@wt/wt-b/shared.go"}}); d["available"] != true {
+		t.Errorf("wt-b is base: shared.go diff: %v", d)
+	}
+
+	// Flip: default base, wt-a set apart as local.
+	_, m = wtGet(t, s, "/api/worktrees", url.Values{"scope": {"base"}, "local": {`["wt-a"]`}})
+	for _, x := range m["worktrees"].([]any) {
+		w := x.(map[string]any)
+		want := "base"
+		if w["name"] == "wt-a" {
+			want = "local"
+		}
+		if w["scope"] != want {
+			t.Errorf("%v: scope %v, want %v", w["name"], w["scope"], want)
+		}
+	}
+	// A broken list is ignored, not an error.
+	if code, _ := wtGet(t, s, "/api/worktrees", url.Values{"scope": {"local"}, "base": {"not json"}}); code != http.StatusOK {
+		t.Errorf("bad list: status %d", code)
+	}
+}

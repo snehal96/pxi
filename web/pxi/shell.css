@@ -94,9 +94,11 @@ body:not(.pxi-view-worktrees) #wt-view { display: none; }
 body.pxi-view-worktrees #side > :not(#wt-view) { display: none !important; }
 #wt-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #wt-view .wt-head-bar { gap: 8px; text-transform: uppercase; }
-#wt-view .wt-base { color: var(--faint); text-transform: none; letter-spacing: 0; font-family: var(--mono); font-size: 11px; }
-#wt-view .wt-head-bar .mini { margin-left: auto; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; }
-.wt-body { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
+#wt-view .wt-head-bar > * { flex: none; }
+#wt-view .wt-head-bar .mini { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; }
+#wt-view .wt-head-bar .wt-head-gap { flex: 1; min-width: 0; }
+/* Rows truncate with an ellipsis; the view never scrolls sideways. */
+.wt-body { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 12px; }
 .wt-empty { padding: 12px 20px; color: var(--dim); line-height: 1.5; }
 .wt-empty p { margin: 0 0 8px; }
 .wt-faint { color: var(--faint); }
@@ -112,8 +114,9 @@ body.pxi-view-worktrees #side > :not(#wt-view) { display: none !important; }
 .wt-overlaps.open .wt-chev { transform: rotate(90deg); }
 .wt-overlaps-head svg { flex: none; }
 .wt-ov-row { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px 0 29px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
-.wt-ov-names { margin-left: auto; display: flex; gap: 4px; flex: none; }
-.wt-chip { padding: 0 6px; border-radius: 9px; background: var(--bg4); color: var(--dim); font-size: 11px; line-height: 16px; }
+.wt-ov-row .wt-fname { flex: 0 1 auto; min-width: 0; }
+.wt-ov-names { margin-left: auto; display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.wt-chip { flex: 0 1 auto; min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: 9px; background: var(--bg4); color: var(--dim); font-size: 11px; line-height: 16px; }
 
 .wt-card { margin-bottom: 2px; }
 .wt-head {
@@ -124,16 +127,20 @@ body.pxi-view-worktrees #side > :not(#wt-view) { display: none !important; }
 .wt-chev { flex: none; color: var(--dim); transition: transform .12s ease; }
 .wt-card.open .wt-chev { transform: rotate(90deg); }
 .wt-icon { display: grid; place-items: center; color: var(--dim); }
-.wt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 0; max-width: 60%; } /* the branch gives way first */
+.wt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; max-width: 60%; } /* the branch gives way first (it has no max) */
 .wt-branch { font-weight: 400; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .wt-head .grow, .wt-file .grow { flex: 1; min-width: 4px; }
-.wt-meta { display: flex; align-items: center; gap: 8px; flex: none; font-weight: 400; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.wt-meta > * { flex: none; white-space: nowrap; }
+.wt-meta { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 400; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .wt-meta .wt-dirty { color: var(--pxi-git-modified-); }
 .wt-warn { display: inline-flex; align-items: center; gap: 2px; color: var(--pxi-warn-); flex: none; }
 .wt-act { display: none; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--dim); flex: none; }
 .wt-head:hover .wt-act { display: grid; }
 .wt-head:hover .wt-meta { display: none; }
 .wt-act:hover { background: var(--bg4); color: var(--fg); }
+/* Each worktree's scope switch stays visible, hovered or not; accent when it shows vs base. */
+.wt-head .wt-act.wt-scope-act { display: grid; }
+.wt-act.wt-scope-act.is-base { color: var(--accent-fg); }
 
 .wt-files { padding-bottom: 4px; }
 .wt-file {

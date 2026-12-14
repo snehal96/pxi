@@ -17,14 +17,17 @@ package main
 // remote yet, meaning unpushed commits (since the merge-base with the branch's
 // upstream) plus everything staged, unstaged and untracked. A worktree with no
 // upstream (detached, or a branch never pushed) shows its uncommitted files
-// only. /api/worktrees?scope=local returns that set; the view sends its scope
-// on every poll, and the worktree diff, gutter and file endpoints follow the
-// last scope it sent. Without a scope the API keeps the base-branch set.
+// only. Each worktree has its own scope: /api/worktrees?scope=local sets the
+// default and base=["name",...] (or local=[...], JSON) the worktrees that
+// differ. The view sends them on every poll, and the worktree diff, gutter and
+// file endpoints follow the last scopes it sent. Without a scope the API keeps
+// the base-branch set.
 //
 // Kept in its own file so upstream px0 changes still merge cleanly.
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
@@ -96,7 +99,7 @@ type wtRegistry struct {
 	root string // the served root: listed apart, as main
 
 	mu      sync.Mutex
-	scope   string      // the scope the view last asked for; "" is wtScopeBase
+	scope   wtScopes    // the scopes the view last asked for
 	list    []*worktree // the other worktrees
 	main    *worktree   // the served checkout, with its changes; nil outside git
 	byName  map[string]*worktree
@@ -136,21 +139,54 @@ func (r *wtRegistry) Snapshot(force bool) []*worktree {
 	return r.list
 }
 
-// setScope records the scope the view shows; the worktree diff, gutter and
-// file endpoints follow it.
-func (r *wtRegistry) setScope(scope string) {
-	r.mu.Lock()
-	r.scope = scope
-	r.mu.Unlock()
+// wtScopes is a default scope plus the worktrees (by name) that use the other one.
+type wtScopes struct {
+	def  string
+	only map[string]string
 }
 
-func (r *wtRegistry) currentScope() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.scope == wtScopeLocal {
+// of is the scope of the worktree named name.
+func (sc wtScopes) of(name string) string {
+	if s, ok := sc.only[name]; ok {
+		return s
+	}
+	if sc.def == wtScopeLocal {
 		return wtScopeLocal
 	}
 	return wtScopeBase
+}
+
+// wtScopesFrom reads ?scope= and the JSON name lists ?base= and ?local=.
+// ok is false when the request names no scope at all.
+func wtScopesFrom(q interface{ Get(string) string }) (sc wtScopes, ok bool) {
+	sc.def, sc.only = wtScopeBase, map[string]string{}
+	if s := q.Get("scope"); s == wtScopeLocal || s == wtScopeBase {
+		sc.def, ok = s, true
+	}
+	for _, s := range []string{wtScopeBase, wtScopeLocal} {
+		var names []string
+		if raw := q.Get(s); raw != "" && json.Unmarshal([]byte(raw), &names) == nil {
+			for _, n := range names {
+				sc.only[n], ok = s, true
+			}
+		}
+	}
+	return sc, ok
+}
+
+// setScopes records the scopes the view shows; the worktree diff, gutter and
+// file endpoints follow them.
+func (r *wtRegistry) setScopes(sc wtScopes) {
+	r.mu.Lock()
+	r.scope = sc
+	r.mu.Unlock()
+}
+
+// scopeOf is the scope the view last showed the worktree named name in.
+func (r *wtRegistry) scopeOf(name string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.scope.of(name)
 }
 
 func (r *wtRegistry) lookup(name string) *worktree {
@@ -468,14 +504,13 @@ func wtDiff(w *worktree, inner string) string {
 // handleWorktrees lists the served checkout (first, "main": true) and the
 // repository's other worktrees, with their changes. ?refresh=1 skips the cache.
 // ?scope=local lists what is not on the remote yet instead of everything since
-// the base branch, and makes the worktree file endpoints follow that scope.
+// the base branch; base=["name",...] / local=[...] (JSON) set single worktrees
+// apart from that default. The worktree file endpoints follow these scopes.
 func (s *Server) handleWorktrees(w http.ResponseWriter, r *http.Request) {
 	reg := s.worktrees()
-	scope := wtScopeBase
-	switch q := r.URL.Query().Get("scope"); q {
-	case wtScopeLocal, wtScopeBase:
-		scope = q
-		reg.setScope(q)
+	sc, ok := wtScopesFrom(r.URL.Query())
+	if ok {
+		reg.setScopes(sc)
 	}
 	others := reg.Snapshot(r.URL.Query().Get("refresh") == "1")
 	reg.mu.Lock()
@@ -483,12 +518,12 @@ func (s *Server) handleWorktrees(w http.ResponseWriter, r *http.Request) {
 	reg.mu.Unlock()
 	list := make([]*worktree, 0, len(others)+1)
 	if main != nil {
-		list = append(list, main.inScope(scope))
+		list = append(list, main.inScope(sc.of(main.Name)))
 	}
 	for _, o := range others {
-		list = append(list, o.inScope(scope))
+		list = append(list, o.inScope(sc.of(o.Name)))
 	}
-	writeJSON(w, map[string]any{"root": s.ix.Root(), "scope": scope, "worktrees": list})
+	writeJSON(w, map[string]any{"root": s.ix.Root(), "scope": sc.def, "worktrees": list})
 }
 
 func (s *Server) handleWTDiff(w http.ResponseWriter, r *http.Request) {
@@ -498,7 +533,7 @@ func (s *Server) handleWTDiff(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad path")
 		return
 	}
-	wt = wt.inScope(reg.currentScope())
+	wt = wt.inScope(reg.scopeOf(wt.Name))
 	diff := wtDiff(wt, inner)
 	writeJSON(w, map[string]any{
 		"path":      virt,
@@ -517,7 +552,7 @@ func (s *Server) handleWTGutter(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad path")
 		return
 	}
-	wt = wt.inScope(reg.currentScope())
+	wt = wt.inScope(reg.scopeOf(wt.Name))
 	var added, modified, deleted []int
 	if wt.fileStatus(inner) == "U" {
 		if data, err := os.ReadFile(filepath.Join(wt.Path, filepath.FromSlash(inner))); err == nil {
@@ -553,7 +588,7 @@ func (s *Server) handleWTFile(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad path")
 		return
 	}
-	wt = wt.inScope(reg.currentScope())
+	wt = wt.inScope(reg.scopeOf(wt.Name))
 	status := wt.fileStatus(inner)
 	st, err := os.Stat(abs)
 	if err != nil {
