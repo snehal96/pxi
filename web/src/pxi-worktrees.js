@@ -1,9 +1,11 @@
 // web/src/pxi-worktrees.js
 // pxi: the Worktrees view. Every git worktree of the open repository in one
-// list, each with the files it changed since it branched off the base branch
-// (commits + uncommitted + untracked), and a warning on files that more than
-// one worktree changes. Clicking a file opens its diff with the worktree's
-// other files queued in the review strip ([f / ]f, ✓ Viewed).
+// list, each with its changed files, and a warning on files that more than one
+// worktree changes. Two scopes: Local (default) is what is not on the remote
+// yet (unpushed commits + uncommitted + untracked; uncommitted only without an
+// upstream); "vs <base>" is everything since it branched off the base branch.
+// Clicking a file opens its diff with the worktree's other files queued in the
+// review strip ([f / ]f, ✓ Viewed).
 // Styles: web/pxi/shell.css. Server side: worktrees.go (/api/worktrees, @wt/<name>/<path> files).
 import { $, esc, api, apiPostJson } from './state.js';
 import { showToast, copyToClipboard } from './ui.js';
@@ -16,6 +18,7 @@ const POLL_MS = 3000;
 const ROW_CAP = 300;
 const COLLAPSED_KEY = 'pxi.wt.collapsed';
 const OVERLAPS_KEY = '/overlaps'; // in the collapsed set; no worktree name has a '/'
+const SCOPE_KEY = 'pxi.wt.scope';  // 'local' (default) or 'base'
 
 const STATUS = {
   M: ['git-M', 'Modified'], A: ['git-A', 'Added'], D: ['git-D', 'Deleted'], U: ['git-untracked', 'Untracked'],
@@ -32,6 +35,18 @@ const wtCollapsed = new Set(readCollapsed());
 let wtHidden = new Set();   // worktrees the user hid in this repository (per root, in this browser)
 let wtShowHidden = false;
 let wtMenu = null;          // the right-click menu while open
+let wtScope = readScope();  // which changes the view lists; the server's file endpoints follow it
+
+function readScope() {
+  try { return localStorage.getItem(SCOPE_KEY) === 'base' ? 'base' : 'local'; } catch { return 'local'; }
+}
+function setScope(scope) {
+  if (scope === wtScope) return;
+  wtScope = scope;
+  try { localStorage.setItem(SCOPE_KEY, scope); } catch {}
+  wtLastSig = '';
+  refresh(true);
+}
 
 const wtHiddenKey = () => 'pxi.wt.hidden:' + (wtData?.root || '');
 function wtLoadHidden() {
@@ -92,10 +107,17 @@ function wtEnsureDom() {
     '<span class="wt-base" id="wt-base"></span>' +
     '<button class="mini" id="wt-new" title="New worktree with a Claude session">' + ICON.plus + '</button>' +
     '<button class="mini" id="wt-refresh" title="Refresh">' + ICON.refresh + '</button></header>' +
+    '<div class="scope-bar wt-scope" id="wt-scope" role="group" aria-label="Changes to show">' +
+    '<button type="button" data-wt-scope="local" title="Only what is not on the remote yet: unpushed commits and uncommitted files (uncommitted only when the branch has no upstream)">Local</button>' +
+    '<button type="button" data-wt-scope="base" id="wt-scope-base" title="Everything since the worktree branched off the base branch">vs base</button></div>' +
     '<div class="wt-body" id="wt-body"></div>';
   wtSide.insertBefore(wtRoot, wtSide.querySelector('.side-foot'));
   wtBody = wtRoot.querySelector('#wt-body');
   wtRoot.querySelector('#wt-refresh').addEventListener('click', () => refresh(true));
+  wtRoot.querySelector('#wt-scope').addEventListener('click', e => {
+    const b = e.target.closest('[data-wt-scope]');
+    if (b) setScope(b.dataset.wtScope);
+  });
   wtRoot.querySelector('#wt-new').addEventListener('click', newWorktreeDialog);
   wtBody.addEventListener('click', onClick);
   wtBody.addEventListener('contextmenu', wtContextMenu);
@@ -124,7 +146,7 @@ function schedule() {
 
 async function refresh(force) {
   try {
-    const j = await api('/api/worktrees', force ? { refresh: 1 } : undefined);
+    const j = await api('/api/worktrees', force ? { scope: wtScope, refresh: 1 } : { scope: wtScope });
     const rootChanged = wtData?.root !== j.root;
     wtData = { root: j.root, worktrees: j.worktrees || [] };
     if (rootChanged) wtLoadHidden();
@@ -169,7 +191,14 @@ function renderWorktrees() {
   if (!wtBody || !wtVisible) return; // closed: only the badge
   const base = list.find(w => w.baseRef)?.baseRef;
   const baseEl = $('#wt-base');
-  if (baseEl) baseEl.textContent = base ? 'vs ' + base : '';
+  if (baseEl) baseEl.textContent = wtScope === 'local' ? 'not on remote' : (base ? 'vs ' + base : '');
+  const baseBtn = $('#wt-scope-base');
+  if (baseBtn) baseBtn.textContent = base ? 'vs ' + base : 'vs base';
+  for (const b of wtRoot.querySelectorAll('[data-wt-scope]')) {
+    const on = b.dataset.wtScope === wtScope;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
 
   if (!list.some(w => !w.main) && !hidden.length) {
     wtBody.innerHTML = (list[0] ? wtCard(list[0], overlaps) : '') +
@@ -208,8 +237,11 @@ function wtCard(w) {
     const ov = w.files.filter(f => wtOverlapOf(f).length).length;
     const meta = [];
     if (w.missing) meta.push('<span class="wt-warn" title="' + w.missing + ' of its ' + w.tracked + ' tracked files are gone from its folder">folder emptied</span>');
-    if (w.ahead) meta.push('<span title="Commits since it branched off ' + esc(w.baseRef || 'the base') + '">↑' + w.ahead + '</span>');
-    if (!w.missing) meta.push('<span title="Files changed since it branched off">' + w.files.length + ' file' + (w.files.length === 1 ? '' : 's') + '</span>');
+    const local = w.scope === 'local';
+    if (local && w.unpushed) meta.push('<span title="Commits not pushed to ' + esc(w.localRef) + '">↑' + w.unpushed + '</span>');
+    if (!local && w.ahead) meta.push('<span title="Commits since it branched off ' + esc(w.baseRef || 'the base') + '">↑' + w.ahead + '</span>');
+    if (local && !w.localRef && !w.missing) meta.push('<span class="wt-faint" title="No upstream branch, so only uncommitted files are listed">no upstream</span>');
+    if (!w.missing) meta.push('<span title="' + (local ? 'Files not on the remote yet' : 'Files changed since it branched off') + '">' + w.files.length + ' file' + (w.files.length === 1 ? '' : 's') + '</span>');
     if (w.dirty && !w.missing) meta.push('<span class="wt-dirty" title="Uncommitted files">●' + w.dirty + '</span>');
     if (ov) meta.push('<span class="wt-warn" title="Files another worktree also changes">' + ICON.warn + ov + '</span>');
 
@@ -221,7 +253,7 @@ function wtCard(w) {
       '<span class="grow"></span><span class="wt-meta">' + meta.join('') + '</span>' +
       '<button class="wt-act" data-wt-claude="' + esc(w.name) + '" title="Claude in ' + esc(w.name) + '">' + ICON.claude + '</button>' +
       '<button class="wt-act" data-wt-term="' + esc(w.name) + '" title="Open a terminal in ' + esc(w.name) + '">' + ICON.term + '</button>' +
-      ((w.files.length || w.ahead) ? '<button class="wt-act" data-ship="' + esc(w.name) + '" title="Ship: ask Claude to commit, push and open a PR">' + ICON.ship + '</button>' : '') +
+      ((w.files.length || w.ahead || w.unpushed) ? '<button class="wt-act" data-ship="' + esc(w.name) + '" title="Ship: ask Claude to commit, push and open a PR">' + ICON.ship + '</button>' : '') +
       (w.files.length ? '<button class="wt-act" data-review="' + esc(w.name) + '" title="Review every change in ' + esc(w.name) + '">' + ICON.review + '</button>' : '') +
       (w.files.length ? '<button class="wt-act" data-walk="' + esc(w.name) + '" title="Walkthrough: early exits, error paths and removed checks in ' + esc(w.name) + '">' + ICON.walk + '</button>' : '') +
       '</div>';
@@ -232,7 +264,11 @@ function wtCard(w) {
         html += '<div class="wt-faint wt-none wt-emptied">Its folder is missing ' + w.missing + ' of ' + w.tracked +
           ' tracked files, so pxi does not list them as changes or count them as overlaps. Often a scratch copy an agent cleaned up. ' +
           'If you no longer need it: <code>git worktree remove --force ' + esc(w.path) + '</code></div>';
-      } else if (!w.files.length) html += '<div class="wt-faint wt-none">No changes yet</div>';
+      } else if (!w.files.length) {
+        html += '<div class="wt-faint wt-none">' + (local
+          ? 'Nothing that is not on the remote' + (w.baseCount ? ' (' + w.baseCount + ' file' + (w.baseCount === 1 ? '' : 's') + ' vs ' + esc(w.baseRef || 'base') + ')' : '')
+          : 'No changes yet') + '</div>';
+      }
       for (const f of w.files.slice(0, ROW_CAP)) {
         const [dir, name] = splitPath(f.path);
         const [cls, label] = STATUS[f.status] || STATUS.M;
@@ -343,7 +379,9 @@ function openWorktreeFile(w, path, view = 'diff') {
   openFile('@wt/' + w.name + '/' + path, {
     view,
     turnFiles: filesFor(w),
-    turnLabel: w.name + (w.baseRef ? ' vs ' + w.baseRef : ''),
+    turnLabel: w.name + (w.scope === 'local'
+      ? (w.localRef ? ' vs ' + w.localRef : ' (uncommitted)')
+      : (w.baseRef ? ' vs ' + w.baseRef : '')),
   });
 }
 

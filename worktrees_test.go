@@ -258,3 +258,87 @@ func TestWorktreeEmptiedFolderIsNotAnOverlap(t *testing.T) {
 		}
 	}
 }
+
+// The local scope lists only what is not on the remote yet: unpushed commits
+// plus uncommitted files, or just the uncommitted files without an upstream.
+// The worktree file endpoints follow the scope the view last asked for.
+func TestWorktreesLocalScope(t *testing.T) {
+	root, a, _ := wtRepo(t)
+	// wt-a: its first commit is "pushed" (the upstream points at it); one more is not.
+	gitTestRun(t, a, "branch", "-q", "pub-a")
+	gitTestRun(t, a, "branch", "-q", "--set-upstream-to=pub-a")
+	if err := os.WriteFile(filepath.Join(a, "extra.go"), []byte("package x\n\nvar E = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitTestRun(t, a, "add", "extra.go")
+	gitTestRun(t, a, "commit", "-qm", "extra")
+	s := wtServer(t, root)
+
+	list := func(scope string) map[string]map[string]any {
+		t.Helper()
+		q := url.Values{}
+		if scope != "" {
+			q.Set("scope", scope)
+		}
+		code, m := wtGet(t, s, "/api/worktrees", q)
+		if code != http.StatusOK {
+			t.Fatalf("status %d: %v", code, m)
+		}
+		out := map[string]map[string]any{}
+		for _, x := range m["worktrees"].([]any) {
+			w := x.(map[string]any)
+			out[w["name"].(string)] = w
+		}
+		return out
+	}
+	files := func(w map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, f := range w["files"].([]any) {
+			fm := f.(map[string]any)
+			out[fm["path"].(string)] = fm["status"].(string)
+		}
+		return out
+	}
+
+	ws := list("local")
+	wa, wb := ws["wt-a"], ws["wt-b"]
+	if wa["scope"] != "local" || wa["localRef"] != "pub-a" || wa["unpushed"].(float64) != 1 {
+		t.Errorf("wt-a local: scope=%v localRef=%v unpushed=%v", wa["scope"], wa["localRef"], wa["unpushed"])
+	}
+	if fa := files(wa); len(fa) != 2 || fa["extra.go"] != "A" || fa["new.go"] != "U" {
+		t.Errorf("wt-a local files: want extra.go (unpushed) and new.go (untracked) only, got %v", fa)
+	}
+	if wa["baseCount"].(float64) != 3 || wa["localCount"].(float64) != 2 {
+		t.Errorf("wt-a counts: base=%v local=%v", wa["baseCount"], wa["localCount"])
+	}
+	// No upstream: the uncommitted files only.
+	if _, has := wb["localRef"]; has || wb["unpushed"].(float64) != 0 {
+		t.Errorf("wt-b has no upstream: %v %v", wb["localRef"], wb["unpushed"])
+	}
+	if fb := files(wb); len(fb) != 2 || fb["shared.go"] != "M" || fb["gone.go"] != "D" {
+		t.Errorf("wt-b local files: %v", fb)
+	}
+
+	// Pushed already, so no local diff for shared.go; the unpushed file has one.
+	_, m := wtGet(t, s, "/api/diff", url.Values{"path": {"@wt/wt-a/shared.go"}})
+	if m["available"] != false {
+		t.Errorf("local scope: pushed shared.go must have no diff: %v", m)
+	}
+	_, m = wtGet(t, s, "/api/diff", url.Values{"path": {"@wt/wt-a/extra.go"}})
+	if m["available"] != true || !strings.Contains(m["diff"].(string), "+var E = 1") {
+		t.Errorf("local scope: extra.go diff: %v", m)
+	}
+
+	// Back to base: everything since main again, and the diff follows.
+	if fa := files(list("base")["wt-a"]); len(fa) != 3 || fa["shared.go"] != "M" {
+		t.Errorf("wt-a base files: %v", fa)
+	}
+	_, m = wtGet(t, s, "/api/diff", url.Values{"path": {"@wt/wt-a/shared.go"}})
+	if m["available"] != true {
+		t.Errorf("base scope: shared.go diff: %v", m)
+	}
+	// No scope keeps the base set (older callers).
+	if w := list("")["wt-a"]; w["scope"] != "base" || len(files(w)) != 3 {
+		t.Errorf("no scope: %v %v", w["scope"], files(w))
+	}
+}

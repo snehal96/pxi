@@ -13,6 +13,14 @@ package main
 // That is "what this ticket changed", whoever made the worktree (Claude Code,
 // another agent, or `git worktree add` by hand).
 //
+// The view can switch to a second scope, "local": only what is not on the
+// remote yet, meaning unpushed commits (since the merge-base with the branch's
+// upstream) plus everything staged, unstaged and untracked. A worktree with no
+// upstream (detached, or a branch never pushed) shows its uncommitted files
+// only. /api/worktrees?scope=local returns that set; the view sends its scope
+// on every poll, and the worktree diff, gutter and file endpoints follow the
+// last scope it sent. Without a scope the API keeps the base-branch set.
+//
 // Kept in its own file so upstream px0 changes still merge cleanly.
 
 import (
@@ -57,12 +65,38 @@ type worktree struct {
 	Files    []wtFile `json:"files"`
 	Error    string   `json:"error,omitempty"`
 	Main     bool     `json:"main,omitempty"` // the served checkout itself
+
+	// The local scope: what is not on the remote yet.
+	LocalRef   string `json:"localRef,omitempty"` // the upstream it is compared with; empty: uncommitted files only
+	Unpushed   int    `json:"unpushed"`           // commits since localBase
+	BaseCount  int    `json:"baseCount"`          // files changed since Base
+	LocalCount int    `json:"localCount"`         // files changed since localBase
+	Scope      string `json:"scope"`              // the set Files holds in this response: wtScopeBase or wtScopeLocal
+	localBase  string // merge-base with LocalRef, else HEAD
+	localFiles []wtFile
+}
+
+const (
+	wtScopeBase  = "base"  // since the merge-base with the base branch
+	wtScopeLocal = "local" // not on the remote yet
+)
+
+// inScope is w as a scope shows it: for local, Files and Base are swapped for
+// the local set. The copy shares w's slices and is only read.
+func (w *worktree) inScope(scope string) *worktree {
+	c := *w
+	c.Scope = wtScopeBase
+	if scope == wtScopeLocal {
+		c.Scope, c.Files, c.Base = wtScopeLocal, w.localFiles, w.localBase
+	}
+	return &c
 }
 
 type wtRegistry struct {
 	root string // the served root: listed apart, as main
 
 	mu      sync.Mutex
+	scope   string      // the scope the view last asked for; "" is wtScopeBase
 	list    []*worktree // the other worktrees
 	main    *worktree   // the served checkout, with its changes; nil outside git
 	byName  map[string]*worktree
@@ -100,6 +134,23 @@ func (r *wtRegistry) Snapshot(force bool) []*worktree {
 	}
 	r.fetched = time.Now()
 	return r.list
+}
+
+// setScope records the scope the view shows; the worktree diff, gutter and
+// file endpoints follow it.
+func (r *wtRegistry) setScope(scope string) {
+	r.mu.Lock()
+	r.scope = scope
+	r.mu.Unlock()
+}
+
+func (r *wtRegistry) currentScope() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.scope == wtScopeLocal {
+		return wtScopeLocal
+	}
+	return wtScopeBase
 }
 
 func (r *wtRegistry) lookup(name string) *worktree {
@@ -204,7 +255,7 @@ func listWorktrees(root string) (*worktree, []*worktree) {
 		switch key {
 		case "worktree":
 			flush()
-			cur = &worktree{Path: val, Files: []wtFile{}}
+			cur = &worktree{Path: val, Files: []wtFile{}, localFiles: []wtFile{}}
 		case "HEAD":
 			if cur != nil {
 				cur.Head = val
@@ -278,21 +329,31 @@ func fillWorktreeChanges(w *worktree) {
 			w.Ahead, _ = strconv.Atoi(strings.TrimSpace(n))
 		}
 	}
-	files := map[string]string{}
-	if out, err := gitOut(w.Path, "diff", "--name-status", "--no-renames", "-z", base); err == nil {
-		parts := strings.Split(out, "\x00")
-		for i := 0; i+1 < len(parts); i += 2 {
-			files[parts[i+1]] = parts[i][:1]
+	// Local scope: since the merge-base with the upstream, else uncommitted only.
+	w.localBase = "HEAD"
+	if out, err := gitOut(w.Path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
+		if mb, err := gitOut(w.Path, "merge-base", "HEAD", "@{u}"); err == nil && strings.TrimSpace(mb) != "" {
+			w.LocalRef, w.localBase = strings.TrimSpace(out), strings.TrimSpace(mb)
+			if n, err := gitOut(w.Path, "rev-list", "--count", w.localBase+"..HEAD"); err == nil {
+				w.Unpushed, _ = strconv.Atoi(strings.TrimSpace(n))
+			}
 		}
-	} else {
-		w.Error = "could not diff against " + base
 	}
+	untracked := map[string]bool{}
 	if out, err := gitOut(w.Path, "ls-files", "--others", "--exclude-standard", "-z"); err == nil {
 		for _, p := range strings.Split(out, "\x00") {
 			if p != "" {
-				files[p] = "U"
+				untracked[p] = true
 			}
 		}
+	}
+	files, ok := wtChangedFiles(w.Path, base, untracked)
+	if !ok {
+		w.Error = "could not diff against " + base
+	}
+	local := files
+	if w.localBase != base {
+		local, _ = wtChangedFiles(w.Path, w.localBase, untracked)
 	}
 	missing := 0
 	if out, err := gitOut(w.Path, "status", "--porcelain", "-z"); err == nil {
@@ -313,16 +374,40 @@ func fillWorktreeChanges(w *worktree) {
 			tracked := strings.Count(out, "\x00")
 			if missing*2 >= tracked {
 				w.Missing, w.Tracked = missing, tracked
-				w.Files = []wtFile{}
+				w.Files, w.localFiles = []wtFile{}, []wtFile{}
 				return
 			}
 		}
 	}
-	w.Files = make([]wtFile, 0, len(files))
-	for p, st := range files {
-		w.Files = append(w.Files, wtFile{Path: p, Status: st})
+	w.Files, w.localFiles = wtFileList(files), wtFileList(local)
+	w.BaseCount, w.LocalCount = len(w.Files), len(w.localFiles)
+}
+
+// wtChangedFiles maps each path changed since base (committed, staged or
+// unstaged) to its A/M/D status, plus the untracked files as U. ok is false
+// when git could not diff against base.
+func wtChangedFiles(dir, base string, untracked map[string]bool) (map[string]string, bool) {
+	files := map[string]string{}
+	out, err := gitOut(dir, "diff", "--name-status", "--no-renames", "-z", base)
+	if err == nil {
+		parts := strings.Split(out, "\x00")
+		for i := 0; i+1 < len(parts); i += 2 {
+			files[parts[i+1]] = parts[i][:1]
+		}
 	}
-	sort.Slice(w.Files, func(i, j int) bool { return w.Files[i].Path < w.Files[j].Path })
+	for p := range untracked {
+		files[p] = "U"
+	}
+	return files, err == nil
+}
+
+func wtFileList(files map[string]string) []wtFile {
+	list := make([]wtFile, 0, len(files))
+	for p, st := range files {
+		list = append(list, wtFile{Path: p, Status: st})
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Path < list[j].Path })
+	return list
 }
 
 // markOverlaps records, on each changed file, the other worktrees that change
@@ -344,6 +429,15 @@ func markOverlaps(list []*worktree) {
 					w.Files[i].Overlap = append(w.Files[i].Overlap, n)
 				}
 			}
+		}
+		// The local set warns about the same collisions: a ticket's whole change
+		// is what will clash, even when only part of it is still local.
+		overlap := make(map[string][]string, len(w.Files))
+		for _, f := range w.Files {
+			overlap[f.Path] = f.Overlap
+		}
+		for i, f := range w.localFiles {
+			w.localFiles[i].Overlap = overlap[f.Path]
 		}
 	}
 }
@@ -373,26 +467,38 @@ func wtDiff(w *worktree, inner string) string {
 
 // handleWorktrees lists the served checkout (first, "main": true) and the
 // repository's other worktrees, with their changes. ?refresh=1 skips the cache.
+// ?scope=local lists what is not on the remote yet instead of everything since
+// the base branch, and makes the worktree file endpoints follow that scope.
 func (s *Server) handleWorktrees(w http.ResponseWriter, r *http.Request) {
 	reg := s.worktrees()
+	scope := wtScopeBase
+	switch q := r.URL.Query().Get("scope"); q {
+	case wtScopeLocal, wtScopeBase:
+		scope = q
+		reg.setScope(q)
+	}
 	others := reg.Snapshot(r.URL.Query().Get("refresh") == "1")
 	reg.mu.Lock()
 	main := reg.main
 	reg.mu.Unlock()
 	list := make([]*worktree, 0, len(others)+1)
 	if main != nil {
-		list = append(list, main)
+		list = append(list, main.inScope(scope))
 	}
-	list = append(list, others...)
-	writeJSON(w, map[string]any{"root": s.ix.Root(), "worktrees": list})
+	for _, o := range others {
+		list = append(list, o.inScope(scope))
+	}
+	writeJSON(w, map[string]any{"root": s.ix.Root(), "scope": scope, "worktrees": list})
 }
 
 func (s *Server) handleWTDiff(w http.ResponseWriter, r *http.Request) {
-	_, virt, wt, inner, ok := s.worktrees().resolve(r.URL.Query().Get("path"))
+	reg := s.worktrees()
+	_, virt, wt, inner, ok := reg.resolve(r.URL.Query().Get("path"))
 	if !ok || inner == "" {
 		fail(w, 400, "bad path")
 		return
 	}
+	wt = wt.inScope(reg.currentScope())
 	diff := wtDiff(wt, inner)
 	writeJSON(w, map[string]any{
 		"path":      virt,
@@ -405,11 +511,13 @@ func (s *Server) handleWTDiff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWTGutter(w http.ResponseWriter, r *http.Request) {
-	_, virt, wt, inner, ok := s.worktrees().resolve(r.URL.Query().Get("path"))
+	reg := s.worktrees()
+	_, virt, wt, inner, ok := reg.resolve(r.URL.Query().Get("path"))
 	if !ok || inner == "" {
 		fail(w, 400, "bad path")
 		return
 	}
+	wt = wt.inScope(reg.currentScope())
 	var added, modified, deleted []int
 	if wt.fileStatus(inner) == "U" {
 		if data, err := os.ReadFile(filepath.Join(wt.Path, filepath.FromSlash(inner))); err == nil {
@@ -439,11 +547,13 @@ func (s *Server) handleWTGutter(w http.ResponseWriter, r *http.Request) {
 // root, without the index, PR and language-server parts that only apply there.
 func (s *Server) handleWTFile(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	abs, virt, wt, inner, ok := s.worktrees().resolve(q.Get("path"))
+	reg := s.worktrees()
+	abs, virt, wt, inner, ok := reg.resolve(q.Get("path"))
 	if !ok || inner == "" {
 		fail(w, 400, "bad path")
 		return
 	}
+	wt = wt.inScope(reg.currentScope())
 	status := wt.fileStatus(inner)
 	st, err := os.Stat(abs)
 	if err != nil {
