@@ -7,6 +7,27 @@ has **↕ Expand** (15 more lines above and below), **Stage**, **Unstage** and
 **Discard**. `[c` / `]c` step through change blocks, `[f` / `]f` through changed files,
 and **✓ Viewed** marks a file done and moves to the next.
 
+## Merge conflicts
+
+A file with conflicts (`!` in the explorer, after a merge, rebase or cherry-pick that
+stopped) opens in a 3-way view. Each conflict shows **Current** (your branch, `HEAD`),
+**Result** and **Incoming** (what is being merged in) side by side:
+
+- **Accept Current**, **Accept Incoming** or **Accept Both** (Current first) fill in
+  the Result, or type it yourself. **Reset** puts the conflict back.
+- **All Current** / **All Incoming** decide every conflict left at once; ↑ ↓ go to the
+  previous or next one.
+- **Base** shows what both sides started from, also when git wrote the markers
+  without it.
+- Code between conflicts is folded; click to unfold it.
+- **Save** writes the file, keeping the markers of any conflict not decided yet.
+  **Complete Merge** saves it and marks it resolved (`git add`). Then finish the merge
+  or rebase as usual.
+
+The merge icon in the editor toolbar switches between this view and the file with its
+`<<<<<<<` markers (text or diff, as the tab was). pxi remembers your choice. Choices
+not saved yet stay until you open another conflicted file.
+
 ## Review checkpoint
 
 For "what did the agent do since I last looked?":

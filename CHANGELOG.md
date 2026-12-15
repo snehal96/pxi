@@ -72,6 +72,10 @@ has built on top of it, grouped by area. Newest work comes first in each group.
 
 ## Source control, terminal and remote
 
+- **3-way merge view** for a file with conflicts: Current, Result and Incoming side by
+  side, with the common ancestor, Accept Current / Incoming / Both, and Complete
+  Merge to save and mark it resolved. A toolbar toggle switches back to the text
+  with conflict markers.
 - **Source Control** laid out like VS Code: history, branches, stashes, remotes and
   tags.
 - **Terminal panel** (`` ⌃` ``) with shells in the workspace or any worktree.

@@ -39,6 +39,8 @@ import { initShell } from './pxi-shell.js';
 import { initNative } from './pxi-native.js';
 // fork: pxi HTML preview
 import { initHtmlPreview } from './pxi-html.js';
+// fork: pxi 3-way merge view
+import { initMerge } from './pxi-merge.js';
 // fork: pxi workspace restart after sleep
 import { initWake } from './pxi-wake.js';
 
@@ -138,6 +140,7 @@ initPRScope();
   initShell(); // fork: pxi-shell.js
   initNative(); // fork: pxi-native.js
   initHtmlPreview(); // fork: pxi-html.js
+  initMerge(); // fork: pxi-merge.js
   initWake(); // fork: pxi-wake.js
   initGitStream();
 

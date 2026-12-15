@@ -9,6 +9,8 @@ import { refreshUnpushed } from './unpushed.js';
 import { updateScopeCounts } from './prscope.js';
 import { updateReviewModeVisibility } from './reviewflow.js';
 import { onStream, openStream, closeStream, streamOpen, streamTrafficAt } from './stream.js';
+// fork: pxi 3-way merge view
+import { pxiConflicts } from './pxi-merge.js';
 
 let reconnectTimer = null;
 let lastSig = '';
@@ -148,6 +150,7 @@ export async function handleGitStatus(data) {
   }
 
   const statuses = data.statuses || {};
+  pxiConflicts(statuses); // fork: pxi-merge.js, the files with conflicts
   const dirtyDirs = data.dirtyDirs || {};
   const staged = data.staged || {};
   const partial = data.partial || {};
