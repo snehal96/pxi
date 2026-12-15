@@ -12,9 +12,29 @@
 | `⌘Esc` | Show or hide the Claude tab |
 | `⌥K` | Send the selected lines to Claude with a comment |
 | `⌃\`` / `⌃⇧\`` | Toggle the terminal / open another one |
-| `⌥⌘R` | Reload window |
+| `⌥⌘R` | Reload window (with the find bar open: Use Regular Expression) |
 | `⇧⌥⌘R` | Restart window: a fresh page and folder server, other windows untouched |
 | `⌘=` / `⌘-` / `⌘0` | Zoom |
+
+### Find bar (`⌘F`)
+
+The options VS Code's find bar has. They work while the bar is open.
+
+| Keys | Action |
+|---|---|
+| `⌥⌘F` | Find and replace (opens the Replace row) |
+| `⌥⌘C` / `⌥⌘W` / `⌥⌘R` | Match Case / Match Whole Word / Use Regular Expression |
+| `⌥⌘L` | Find in Selection: only the lines selected when you pressed `⌘F` |
+| `Enter` / `⇧Enter` | Next / previous match |
+| `Tab` | Between Find and Replace |
+| `Enter` in Replace, or `⇧⌘1` | Replace this match and go to the next |
+| `⌥⌘Enter` | Replace All |
+| `⌥⌘P` | Preserve Case: `foo`, `Foo` and `FOO` each get the replacement in their own case |
+
+Replacing works in edit mode, and switches a file you are reading to edit mode
+first. The file is not saved until `⌘S`, and `⌘Z` undoes a Replace All in one step.
+With Use Regular Expression on, the replacement can use `$1`, `$<name>`, `$&`, `\n` and
+`\t`. A pattern matches within one line.
 
 ## Commands (`⌘⇧P`)
 

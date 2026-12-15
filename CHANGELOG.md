@@ -56,6 +56,10 @@ has built on top of it, grouped by area. Newest work comes first in each group.
 
 ## Search and files
 
+- **Find bar options, as in VS Code.** Next to Match Case: Match Whole Word (`⌥⌘W`),
+  Use Regular Expression (`⌥⌘R`), Find in Selection (`⌥⌘L`), and a Replace row
+  (`⌥⌘F`) with Preserve Case, Replace and Replace All. Matches that cross syntax
+  colours, such as `foo(`, are highlighted whole, and `Enter` moves one match, not two.
 - **Search view** in the left sidebar, VS Code style, with replace, include and
   exclude globs, and saved excludes.
 - **Quick Open** shows recent files first and finds gitignored files such as `.env`

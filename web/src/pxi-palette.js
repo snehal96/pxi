@@ -4,8 +4,9 @@
 // "(⌘K)" key out of its label into a right-aligned key cap, and empties the
 // result list when the palette closes, so no rows stay in the page.
 // Styles: web/pxi/shell.css. Top-level names are prefixed pal (Node fallback bundler).
-import { $ } from './state.js';
+import { $, S } from './state.js';
 import { COMMANDS } from './palette.js';
+import { openFind } from './find.js';
 
 const PAL_PLACEHOLDER = {
   File: 'Search files by name (append : to go to line or @ to go to symbol)',
@@ -52,6 +53,7 @@ function palAddWindowCommands() {
 
 export function initPxiPalette() {
   palAddWindowCommands();
+  COMMANDS.push({ name: 'Replace in Current File (⌥⌘F)', run: () => openFind(S.lastWord, true) });
   const overlay = $('#overlay');
   const box = $('#palette');
   const input = $('#pal');

@@ -113,6 +113,7 @@ export function initShortcuts() {
   });
 
   addEventListener('keydown', e => {
+    if (window.pxiFindKey?.(e)) return; // fork: web/pxi/find.js, the find bar's option and Replace keys
     if (e.target.id === 'editview-textarea' && edlCall('keydown', e, e.target)) return; // fork: pxi-edhl.js, VS Code editing keys
     const mod = e[MOD];
 
@@ -166,6 +167,7 @@ export function initShortcuts() {
     if (mod && e.shiftKey && (e.key === 'R' || e.key === 'r')) { e.preventDefault(); reindexWorkspace(); return; }
     if (mod && !e.shiftKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); openPalette('file'); return; }
     if (mod && (e.key === 'g' || e.key === 'G')) { e.preventDefault(); openPalette('line'); return; }
+    if (mod && e.altKey && e.code === 'KeyF') { e.preventDefault(); openFind(S.lastWord, true); return; } // fork: pxi-find.js, Replace
     if (mod && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); openFind(S.lastWord); return; }
     if (mod && (e.key === 's' || e.key === 'S')) {
       e.preventDefault();

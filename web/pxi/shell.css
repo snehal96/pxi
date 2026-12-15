@@ -638,3 +638,16 @@ body.pxi-wt-tab .pxi-reject-form .diff-hunk-btn { display: inline-block !importa
 .status-metrics, #metrics-menu, #lsp-menu, .status-vim-chip, .vim-switch-label, .settings-pill-tag, .settings-footer,
 .pr-comments-panel-head, .pr-merge-checkbox-label, .thr-steps summary, .tips-setting-toggle, .rv-header, .rv-rail,
 .rv-ln, .rv-sign, .wt-overlaps-head, .wt-head, .scm-sec-head, #wt-menu { -webkit-user-select: none; }
+
+/* Find bar: VS Code's options (web/pxi/find.js builds them on the first ⌘F). */
+#findbar.fx { padding-left: 4px; }
+/* The Replace row sits under the find row, which keeps the bar its usual width. */
+#findbar.fx-r { padding-bottom: 35px; }
+#findbar .fx-opt { font: 600 10.5px/1 var(--mono); border: 1px solid transparent; }
+#findbar .fx-opt.on, #findbar .fx-opt.on:hover { color: var(--accent-fg); border-color: var(--accent); background: var(--bg4); }
+#find-word u { text-underline-offset: 2px; }
+#find-rtog svg { transition: transform .12s; }
+#findbar.fx-r #find-rtog svg { transform: rotate(90deg); }
+#find-rrow { position: absolute; left: 30px; bottom: 5px; display: flex; align-items: center; gap: 4px; }
+#find-rrow[hidden] { display: none; }
+#find-rinput { width: 190px; font-size: 12.5px; }

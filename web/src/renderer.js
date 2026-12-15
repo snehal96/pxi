@@ -1,6 +1,7 @@
 // web/src/renderer.js
 import { $, S, doc_, api, esc, LH, CHUNK, OVERSCAN } from './state.js';
 import { vp, sizer, rowsEl, editor } from './ui.js';
+import { fxMark, fxRegex, fxMatches } from './pxi-find.js';
 
 export function getLH() {
   return S.lh || LH;
@@ -281,7 +282,7 @@ export function paint() {
   const gut = d.gutter || null;
   const agentRanges = (S.agentTargets || []).filter(t => t.path === d.path);
   const agentKey = agentRanges.map(r => r.l1 + ':' + r.l2).join(',');
-  const findKey = S.find && S.find.hits.length ? S.find.q + ':' + S.find.cs + ':' + S.find.active + ':' + S.find.hits.length : '';
+  const findKey = S.find && S.find.hits.length ? S.find.q + ':' + S.find.cs + ':' + (S.find.k || '') + ':' + S.find.active + ':' + S.find.hits.length : '';
   const linkKey = S.link ? S.link.line + ':' + S.link.col + ':' + S.link.word : '';
   const gutKey = gut ? gut.marks.size + ':' + gut.dels.size : '';
   const diagList = Array.isArray(d.diagnostics) ? d.diagnostics : [];
@@ -494,8 +495,8 @@ export function decorate(first, last) {
     for (const row of rowsEl.children) {
       const n = +row.dataset.l;
       if (!byLine.has(n)) continue;
-      const marks = markNodes($('.c', row), S.find.q, S.find.cs, 'mark');
-      if (act && act.line === n && marks[act.n]) marks[act.n].classList.add('on');
+      const marks = fxMark($('.c', row), S.find.rx ||= fxRegex(S.find.q, S.find.cs, false, false)); // fork: pxi-find.js
+      if (act && act.line === n) for (const m of marks[act.n] || []) m.classList.add('on');
     }
   }
   void first; void last;
@@ -505,26 +506,25 @@ export function decorate(first, last) {
    pre-highlighted token markup is never disturbed. */
 export function markNodes(el, needle, caseSensitive, cls) {
   if (!el || !needle) return [];
+  const rx = needle instanceof RegExp ? needle : fxRegex(needle, caseSensitive, false, false); // fork: pxi-find.js
   const out = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const texts = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
   for (const node of texts) {
     const raw = node.nodeValue;
-    const hay = caseSensitive ? raw : raw.toLowerCase();
-    const nd = caseSensitive ? needle : needle.toLowerCase();
-    let i = hay.indexOf(nd), at = 0;
-    if (i < 0) continue;
+    const ms = fxMatches(rx, raw);
+    if (!ms.length) continue;
     const frag = document.createDocumentFragment();
-    while (i >= 0) {
+    let at = 0;
+    for (const [i, e] of ms) {
       if (i > at) frag.appendChild(document.createTextNode(raw.slice(at, i)));
       const mk = document.createElement(cls === 'mark' ? 'mark' : 'span');
       if (cls !== 'mark') mk.className = cls;
-      mk.textContent = raw.slice(i, i + nd.length);
+      mk.textContent = raw.slice(i, e);
       frag.appendChild(mk);
       out.push(mk);
-      at = i + nd.length;
-      i = hay.indexOf(nd, at);
+      at = e;
     }
     if (at < raw.length) frag.appendChild(document.createTextNode(raw.slice(at)));
     node.parentNode.replaceChild(frag, node);

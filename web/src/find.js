@@ -1,12 +1,13 @@
 // web/src/find.js
 import { $, S, doc_, api, LH } from './state.js';
 import { on } from './bus.js';
-import { vp } from './ui.js';
+import { vp, showToast } from './ui.js';
 import { render, paint, getLH, lineTopY } from './renderer.js';
 import { centerLine } from './tabs.js';
 import { updateStatus } from './status.js';
 import { mdview, previewing, findInPreview, showPreviewHit, clearPreviewMarks, previewHitOffsets, scrollPreviewTo } from './markdown.js';
-import { centerEditLine, editTextarea } from './editview.js';
+import { centerEditLine, editTextarea, enterEditMode } from './editview.js';
+import { fx, fxRegex, fxKey, fxParams, fxLineHits, fxIn, fxSnap, fxLoad } from './pxi-find.js';
 
 export const findbar = $('#findbar');
 export const findInput = $('#find-input');
@@ -38,14 +39,16 @@ function editorSelection() {
 
 /* Seed priority: live editor selection, then the query already in an open
    findbar, then the caller's fallback (the last double-clicked word). */
-export function openFind(seed) {
+export function openFind(seed, replace) {
   const d = doc_();
   if (!d) return;
+  fxSnap(d, editTextarea); // fork: pxi-find.js, the selection for Find in Selection
   const sel = editorSelection();
   if (sel) findInput.value = sel;
   else if (findbar.hidden && seed) findInput.value = seed;
   findbar.hidden = false;
   findInput.focus(); findInput.select();
+  fxLoad({ S, fx, doc_, executeFind, runFind, jumpToHit, isFindCurrent, findInput, editTextarea, enterEditMode, showToast }, replace); // fork: pxi-find.js
   if (findInput.value && !d.isEditing) runFind();
 }
 
@@ -62,7 +65,7 @@ export function clearFind() {
 
 export function isFindCurrent() {
   const cs = !!findCase?.classList?.contains('on');
-  return !!(S.find && S.find.q === findInput.value && S.find.cs === cs);
+  return !!(S.find && S.find.q === findInput.value && S.find.cs === cs && S.find.k === fxKey());
 }
 
 export async function executeFind(jumpDelta = 0) {
@@ -70,12 +73,14 @@ export async function executeFind(jumpDelta = 0) {
   const d = doc_(); if (!d) return;
   const q = findInput.value;
   const cs = !!findCase?.classList?.contains('on');
+  const rx = fxRegex(q, cs), k = fxKey(); // fork: pxi-find.js
+  if (q && !rx) return fxBad();
 
   // The Markdown preview is searched as rendered text, in the page itself.
   if (previewing(d)) {
-    const n = findInPreview(q, cs);
+    const n = findInPreview(q && rx, cs);
     const target = !n ? -1 : (jumpDelta < 0 ? n - 1 : (jumpDelta > 0 ? (jumpDelta % n) : 0));
-    S.find = q ? { q, cs, hits: new Array(n).fill(null), byLine: new Set(), active: target, preview: true } : null;
+    S.find = q ? { q, cs, k, rx, hits: new Array(n).fill(null), byLine: new Set(), active: target, preview: true } : null;
     $('#find-count').textContent = !q ? '0' : n ? (target + 1) + ' / ' + n : 'no results';
     $('#minimap-hits').innerHTML = previewHitOffsets().map(p => '<i style="top:' + p + '%"></i>').join('');
     if (n) jumpToHit(target);
@@ -92,29 +97,10 @@ export async function executeFind(jumpDelta = 0) {
   if (d.isEditing && editTextarea) {
     const text = editTextarea.value;
     const lines = text.split('\n');
-    const needle = cs ? q : q.toLowerCase();
-    const hits = [];
-    let charOffset = 0;
-    for (let li = 0; li < lines.length; li++) {
-      const lineStr = lines[li];
-      const haystack = cs ? lineStr : lineStr.toLowerCase();
-      let col = 0;
-      let n = 0;
-      while ((col = haystack.indexOf(needle, col)) !== -1) {
-        hits.push({
-          line: li + 1,
-          n,
-          start: charOffset + col,
-          end: charOffset + col + q.length,
-        });
-        n++;
-        col += needle.length;
-      }
-      charOffset += lineStr.length + 1;
-    }
+    const hits = fxLineHits(lines, rx); // fork: pxi-find.js
     const n = hits.length;
     const target = !n ? -1 : (jumpDelta < 0 ? n - 1 : (jumpDelta > 0 ? (jumpDelta % n) : 0));
-    S.find = { q, cs, hits, byLine: new Set(hits.map(h => h.line)), active: target, editing: true };
+    S.find = { q, cs, k, rx, hits, byLine: new Set(hits.map(h => h.line)), active: target, editing: true };
     $('#find-count').textContent = n ? (target + 1) + ' / ' + n : 'no results';
     drawMinimap(hits, lines.length);
     if (n) jumpToHit(target);
@@ -123,7 +109,7 @@ export async function executeFind(jumpDelta = 0) {
 
   const seq = ++findSeq;
   let j;
-  try { j = await api('/api/search', { q, glob: d.path, case: cs ? 1 : '' }); } catch { return; }
+  try { j = await api('/api/search', { q, glob: d.path, case: cs ? 1 : '', ...fxParams() }); } catch { if (seq === findSeq && fxParams().re) fxBad(); return; }
   if (seq !== findSeq || doc_() !== d || findbar.hidden) return;
   const f = (j.results || []).find(r => r.path === d.path);
   const hits = [];
@@ -132,15 +118,24 @@ export async function executeFind(jumpDelta = 0) {
     for (const m of f.matches) {
       n = m.line === prevLine ? n + 1 : 0;
       prevLine = m.line;
-      hits.push({ line: m.line, n });
+      if (fxIn(m)) hits.push({ line: m.line, n });
     }
   }
   const n = hits.length;
   const target = !n ? -1 : (jumpDelta < 0 ? n - 1 : (jumpDelta > 0 ? (jumpDelta % n) : 0));
-  S.find = { q, cs, hits, byLine: new Set(hits.map(h => h.line)), active: target };
+  S.find = { q, cs, k, rx, hits, byLine: new Set(hits.map(h => h.line)), active: target };
   $('#find-count').textContent = n ? (target + 1) + ' / ' + n : 'no results';
   drawMinimap(hits, d.total);
   if (n) jumpToHit(target); else paint();
+}
+
+// fork: pxi-find.js, a pattern that is not a valid regular expression
+function fxBad() {
+  S.find = null;
+  $('#find-count').textContent = 'invalid';
+  $('#minimap-hits').innerHTML = '';
+  clearPreviewMarks();
+  paint();
 }
 
 export function runFind() {
@@ -205,7 +200,7 @@ function onFindInput() {
       S.find = null;
       $('#find-count').textContent = '0';
       $('#minimap-hits').innerHTML = '';
-    } else if (S.find && (S.find.q !== findInput.value || S.find.cs !== !!findCase?.classList?.contains('on'))) {
+    } else if (S.find && !isFindCurrent()) {
       S.find = null;
       $('#find-count').textContent = '—';
       $('#minimap-hits').innerHTML = '';
@@ -218,7 +213,7 @@ function onFindInput() {
 export function initFind() {
   findInput.addEventListener('input', onFindInput);
   findInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.defaultPrevented) { // fork: shortcuts.js has already moved to the next match
       e.preventDefault();
       e.stopPropagation();
       findNextMatch(e.shiftKey ? -1 : 1);
