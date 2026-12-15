@@ -53,10 +53,18 @@ jobs:
           shasum -a 256 pxi-mac.zip > pxi-mac.zip.sha256
           cat pxi-mac.zip.sha256
 
+      # The release's notes: .github/release-notes/<tag>.md when there is one, then
+      # GitHub's generated "Full Changelog" link.
+      - name: Notes
+        run: |
+          NOTES=".github/release-notes/${{ steps.v.outputs.tag }}.md"
+          if [ -f "$NOTES" ]; then cp "$NOTES" "$RUNNER_TEMP/notes.md"; else : > "$RUNNER_TEMP/notes.md"; fi
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           name: pxi ${{ steps.v.outputs.tag }}
+          body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
           make_latest: true
           files: |

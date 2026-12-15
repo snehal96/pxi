@@ -1,0 +1,47 @@
+# pxi: release notes as a push. Pushing .github/release-notes/<tag>.md to master
+# writes it to that release's page on GitHub (for a release that is already out;
+# a new release takes its notes from the file when the tag is pushed, see
+# pxi-release.yml). Uses the workflow's own token, so no one has to be signed in to gh.
+name: pxi release notes
+
+on:
+  push:
+    branches: [master]
+    paths: ['.github/release-notes/pxi-v*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Write each notes file to its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in .github/release-notes/pxi-v*.md; do
+            [ -f "$f" ] || continue
+            tag=$(basename "$f" .md)
+            if ! gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag: no release yet; the release workflow will use this file"
+              continue
+            fi
+            # The same "Full Changelog" link GitHub adds, from the release before this one.
+            prev=$(git tag -l 'pxi-v*' --sort=v:refname | grep -B1 -x "$tag" | head -n1)
+            body=$(cat "$f")
+            if [ -n "$prev" ] && [ "$prev" != "$tag" ]; then
+              body="$body"$'\n\n'"**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$prev...$tag"
+            fi
+            if [ "$(gh release view "$tag" --json body --jq .body)" = "$body" ]; then
+              echo "$tag: notes already up to date"
+              continue
+            fi
+            gh release edit "$tag" --notes "$body"
+            echo "$tag: notes updated"
+          done
